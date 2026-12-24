@@ -97,3 +97,19 @@ export function describe(item) {
   const t = byId.get(item.tool);
   return { ...t.cards.find((c) => c.id === item.card), seconds: 10, tools: [t] };
 }
+
+export const needsLesson = (state, item) => item.type === "tool" && !state.tools[item.tool];
+
+// The last card: a new tool's first questions are taken from the front.
+export const lessonFor = (item) => byId.get(item.tool).cards.at(-1);
+
+// The words of a frame that are not placeholders: Xではなく、Y -> ではなく
+const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w.length > 1);
+
+export function markStructure(text, tools) {
+  const words = tools.flatMap(frameWords).sort((a, b) => b.length - a.length);
+  return text
+    .split(new RegExp(`(${words.join("|")})`))
+    .filter(Boolean)
+    .map((part) => ({ text: part, mark: words.includes(part) }));
+}

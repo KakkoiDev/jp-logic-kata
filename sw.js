@@ -1,5 +1,5 @@
 // Network first, so an update shows at once; the cache answers when offline.
-const CACHE = "jp-command-v1";
+const CACHE = "jp-logic-kata-v1";
 const FILES = ["./", "index.html", "styles.css", "app.js", "drill.js", "cards.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (e) =>
@@ -16,6 +16,6 @@ self.addEventListener("fetch", (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit ?? Response.error())),
+      .catch(() => caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })).then((hit) => hit ?? Response.error())),
   );
 });

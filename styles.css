@@ -19,19 +19,26 @@ header, nav { display: flex; align-items: center; justify-content: space-between
 header { min-height: 3.25rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
 button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+nav { gap: 1.1rem; }
 nav button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25em; }
 #clock { height: 4px; background: var(--line); }
 #clock i { display: block; height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }
-main { flex: 1; padding: 2rem 0; }
+main { flex: 1; padding: 1.25rem 0 1.5rem; }
+.label { margin-top: 1.5rem; color: var(--soft); }
+.label:first-child { margin-top: 0; }
+.sample { font-weight: 650; font-size: 1.25rem; }
+.question { margin-top: 1.75rem; font-weight: 650; }
 [lang=ja] { line-break: strict; word-break: auto-phrase; }
 .intent, .said { font-size: 1.5rem; font-weight: 650; line-height: 1.4; }
 .frame { color: var(--soft); font-size: 1.1rem; margin-top: .25rem; }
-.facts { margin-top: 2rem; font-size: 1.25rem; line-height: 1.8; }
+.facts { font-size: 1.25rem; line-height: 1.8; }
 .facts span, .answer span { display: block; }
-.answer { margin-top: 2rem; padding-top: 1.5rem; border-top: 3px solid var(--red); font-size: 1.5rem; line-height: 1.7; }
+.answer { font-size: 1.4rem; line-height: 1.6; }
+.answer b { color: var(--red); white-space: nowrap; }
 .note { margin-top: 1rem; color: var(--soft); }
 footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .6rem; }
 footer button { min-height: 4rem; border: 1px solid var(--line); border-radius: .6rem; font-weight: 600; }
+footer small { display: block; font-weight: 400; color: var(--soft); }
 footer .main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .big { font-size: 3rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tool { padding: 1rem 0; border-bottom: 1px solid var(--line); }

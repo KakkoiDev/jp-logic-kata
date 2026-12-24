@@ -1,6 +1,6 @@
 {
-  "name": "jp-command",
-  "short_name": "jp-command",
+  "name": "jp-logic-kata",
+  "short_name": "jp-logic-kata",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f6f4ef",

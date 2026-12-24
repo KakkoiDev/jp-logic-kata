@@ -1,8 +1,14 @@
 import { TOOLS } from "./cards.js";
-import { allowedGrades, buildRound, dayCount, describe, parseState, record, showFrame } from "./drill.js";
+import {
+  allowedGrades, buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame,
+} from "./drill.js";
 
-const STORE = "jp-command/v1";
-const LABEL = { instant: "Instant", slow: "Slow", missed: "Missed" };
+const STORE = "jp-logic-kata/v1";
+const GRADES = {
+  instant: ["Instant", "no pause"],
+  slow: ["Slow", "had to think"],
+  missed: ["Missed", "stuck or wrong"],
+};
 const $ = (id) => document.getElementById(id);
 
 const load = (name) => { try { return localStorage.getItem(name); } catch { return null; } };
@@ -11,20 +17,23 @@ const save = (name, value) => { try { localStorage.setItem(name, value); } catch
 let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
 let round, index, tally, step, timer, timedOut;
+let taught = new Set();
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
-const ja = (className, text) => el("p", { className, lang: "ja" }, text);
-const lines = (className, text, split) =>
-  el("p", { className, lang: "ja" }, ...text.split(split).filter(Boolean).map((t) => el("span", {}, t)));
-const button = (label, onclick, className = "") => el("button", { type: "button", onclick, className }, label);
+const p = (className, ...children) => el("p", { className }, ...children);
+const ja = (className, ...children) => el("p", { className, lang: "ja" }, ...children);
+const facts = (text) => ja("facts", ...text.split(/　／　|　/).map((t) => el("span", {}, t)));
+const answer = (text, tools) => ja("answer", ...text.split(/(?<=。)/).map((sentence) =>
+  el("span", {}, ...markStructure(sentence, tools).map((part) => (part.mark ? el("b", {}, part.text) : part.text)))));
+const button = (label, onclick, className = "") => el("button", { type: "button", onclick, className }, ...[label].flat());
 
 const hush = () => window.speechSynthesis?.cancel();
 function say(text) {
-  if (!window.speechSynthesis) return;
+  if (!sound || !window.speechSynthesis) return;
   hush();
   speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: "ja-JP" }));
 }
@@ -40,52 +49,99 @@ function startClock(seconds) {
   timer = setTimeout(() => reveal(true), seconds * 1000);
 }
 
+function show(name, progress, body, actions) {
+  step = name;
+  stopClock();
+  hush();
+  $("progress").textContent = progress;
+  $("tools").textContent = name === "tools" ? "Back" : "Patterns";
+  $("help").textContent = name === "help" ? "Back" : "Help";
+  $("help").hidden = name === "help" && !round;
+  $("main").replaceChildren(...body);
+  $("actions").replaceChildren(...actions);
+  scrollTo(0, 0);
+}
+
 function startRound() {
   round = buildRound(state);
   index = 0;
   tally = { instant: 0, slow: 0, missed: 0 };
-  ask();
+  next();
+}
+
+function next() {
+  if (index >= round.length) finish();
+  else if (needsLesson(state, round[index]) && !taught.has(round[index].tool)) teach();
+  else ask();
+}
+
+function help() {
+  const t = TOOLS[0];
+  const example = lessonFor({ tool: t.id });
+  show("help", "", [
+    el("h1", { className: "intent" }, "Put your opinion into a clear Japanese sentence"),
+    p("label", "1. You get a pattern and some facts"),
+    p("sample", t.intent),
+    facts(example.facts),
+    p("label", "2. Say the sentence out loud before the red bar runs out"),
+    p("label", "3. Compare, then rate how fast it came"),
+    answer(example.answer, [t]),
+    p("note", "✓ yes, ✗ no, → led to, ← because, A < B: B is more. New patterns are shown first, with no timer."),
+  ], [button(round ? "Back to practice" : "Start", round ? next : startRound, "main")]);
+}
+
+function teach() {
+  const [t] = describe(round[index]).tools;
+  const example = lessonFor(round[index]);
+  show("teach", "New", [
+    p("label", "New pattern, no timer"),
+    el("h1", { className: "intent" }, t.intent),
+    ja("frame", t.frame),
+    p("label", "With these facts"),
+    facts(example.facts),
+    p("label", "You say"),
+    answer(example.answer, [t]),
+    p("note", "Read it out loud. Next, you build one yourself from new facts."),
+  ], [button("I said it, try one", () => { taught.add(t.id); ask(); }, "main")]);
+  say(example.answer);
 }
 
 function promptNodes(item, card) {
-  const head = item.type === "situation"
-    ? [ja("said", `「${card.said}」`)]
-    : [el("h1", { className: "intent" }, card.tools[0].intent),
-       ...(showFrame(state, item.tool) ? [ja("frame", card.tools[0].frame)] : [])];
-  return [...head, lines("facts", card.facts, /　／　|　/)];
+  if (item.type === "situation")
+    return [p("label", "A colleague says"), ja("said", `「${card.said}」`), p("label", "Answer out loud with these facts"), facts(card.facts)];
+  const [t] = card.tools;
+  return [
+    p("label", "Use this pattern"),
+    el("h1", { className: "intent" }, t.intent),
+    ...(showFrame(state, t.id) ? [ja("frame", t.frame)] : []),
+    p("label", "Say these facts out loud"),
+    facts(card.facts),
+  ];
 }
 
+const place = () => `${index + 1} of ${round.length}`;
+
 function ask() {
-  step = "ask";
-  timedOut = false;
-  hush();
   const item = round[index];
   const card = describe(item);
-  $("view").textContent = "All tools";
-  $("progress").textContent = `${index + 1} / ${round.length}`;
-  $("main").replaceChildren(...promptNodes(item, card));
-  $("actions").replaceChildren(button("Said it. Show answer", () => reveal(false), "main"));
+  timedOut = false;
+  show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
   startClock(card.seconds);
 }
 
 function reveal(late) {
   if (step !== "ask") return;
-  step = "reveal";
-  timedOut = late;
-  stopClock();
   const item = round[index];
   const card = describe(item);
-  const used = item.type === "situation"
-    ? [el("p", { className: "note" }, card.tools.map((t) => t.intent).join("  +  "))]
-    : [];
-  $("main").replaceChildren(
+  timedOut = late;
+  show("reveal", place(), [
     ...promptNodes(item, card),
-    lines("answer", card.answer, /(?<=。)/),
-    ...used,
-    el("p", { className: "note" }, late ? "Time is up. Say it once now." : "Different words are fine if the structure matches."),
-  );
-  $("actions").replaceChildren(...allowedGrades(late).map((g) => button(LABEL[g], () => grade(g))));
-  if (sound) say(card.answer);
+    p("label", late ? "Time is up. Read it out loud once" : "One good answer"),
+    answer(card.answer, card.tools),
+    ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : []),
+    p("question", "How did your sentence come out?"),
+  ], allowedGrades(late).map((g) => button([GRADES[g][0], el("small", {}, GRADES[g][1])], () => grade(g))));
+  say(card.answer);
 }
 
 function grade(g) {
@@ -94,38 +150,31 @@ function grade(g) {
   save(STORE, JSON.stringify(state));
   tally[g] += 1;
   index += 1;
-  if (index < round.length) ask();
-  else finish();
+  next();
 }
 
 function finish() {
-  step = "end";
-  hush();
-  $("view").textContent = "All tools";
-  $("progress").textContent = `${dayCount(state, Date.now())} today`;
-  $("main").replaceChildren(
-    el("p", { className: "big" }, `${tally.instant} / ${round.length}`),
-    el("h1", { className: "intent" }, "instant"),
-    el("p", { className: "note" }, `${tally.slow} slow, ${tally.missed} missed. Weak tools come back first, with different facts.`),
-  );
-  $("actions").replaceChildren(button("Next round", startRound, "main"));
+  show("end", `${dayCount(state, Date.now())} today`, [
+    p("big", `${tally.instant} of ${round.length}`),
+    el("h1", { className: "intent" }, "came out instantly"),
+    p("note", `${tally.slow} slow, ${tally.missed} missed. The next round starts with your weak patterns, on new facts.`),
+  ], [button("Next round", startRound, "main")]);
 }
 
 function showTools() {
-  step = "tools";
-  stopClock();
-  hush();
-  $("view").textContent = "Back to drill";
-  $("progress").textContent = `${TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length} / ${TOOLS.length} instant`;
-  $("main").replaceChildren(...TOOLS.map((t) =>
+  const instant = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length;
+  show("tools", `${instant} of ${TOOLS.length} instant`, TOOLS.map((t) =>
     el("details", { className: "tool" },
       el("summary", {},
         el("span", {}, t.intent),
-        el("span", { className: "state" }, LABEL[state.tools[t.id]?.grade] ?? "New"),
+        el("span", { className: "state" }, GRADES[state.tools[t.id]?.grade]?.[0] ?? "New"),
         el("span", { lang: "ja" }, t.frame)),
-      el("ul", { lang: "ja" }, ...t.cards.map((c) => el("li", {}, c.answer))))));
-  $("actions").replaceChildren();
+      el("ul", { lang: "ja" }, ...t.cards.map((c) => el("li", {}, c.answer))))), []);
 }
+
+const back = () => (round ? next() : help());
+$("tools").onclick = () => (step === "tools" ? back() : showTools());
+$("help").onclick = () => (step === "help" ? next() : help());
 
 const labelSound = () => { $("sound").textContent = sound ? "Sound on" : "Sound off"; };
 $("sound").onclick = () => {
@@ -134,18 +183,14 @@ $("sound").onclick = () => {
   if (!sound) hush();
   labelSound();
 };
-$("view").onclick = () => {
-  if (step !== "tools") showTools();
-  else if (index < round.length) ask();
-  else startRound();
-};
+
 addEventListener("keydown", (event) => {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
   if (digit) grade(digit);
   else if (event.code === "Space" && !event.target.closest?.("button, summary")) {
-    if (step === "ask") { event.preventDefault(); reveal(false); }
-    else if (step === "end") { event.preventDefault(); startRound(); }
+    const main = document.querySelector("#actions .main");
+    if (main) { event.preventDefault(); main.click(); }
   }
 });
 // Time away from the app is not thinking time: the card starts again.
@@ -156,5 +201,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 labelSound();
-startRound();
+if (Object.keys(state.cards).length) startRound();
+else help();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

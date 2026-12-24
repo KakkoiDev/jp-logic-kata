@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, allowedGrades, showFrame, openSituations, dayCount } from "../drill.js";
+import { emptyState, parseState, buildRound, record, allowedGrades, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -88,4 +88,33 @@ test("saved progress survives a round trip and damage starts afresh", () => {
   const state = play(emptyState(), buildRound(emptyState()), "slow");
   assert.deepEqual(parseState(JSON.stringify(state)), state);
   for (const bad of [null, "", "{", "[]", "null", '{"tools":1}']) assert.deepEqual(parseState(bad), emptyState());
+});
+
+test("a tool never met is taught before it is timed", () => {
+  const item = buildRound(emptyState())[0];
+  assert.equal(needsLesson(emptyState(), item), true);
+  assert.equal(needsLesson(record(emptyState(), item, "missed", T0), item), false);
+  assert.equal(needsLesson(emptyState(), { type: "situation", card: SITUATIONS[0].id }), false);
+});
+
+test("the lesson's example is not one of the first round's questions", () => {
+  const round = buildRound(emptyState());
+  for (const item of round) assert.ok(!round.some((i) => i.card === lessonFor(item).id));
+});
+
+test("the structure's own words are marked in the answer", () => {
+  const notBut = TOOLS.find((t) => t.id === "not-but");
+  assert.deepEqual(markStructure("原因はDBではなく、キャッシュです。", [notBut]), [
+    { text: "原因はDB", mark: false },
+    { text: "ではなく", mark: true },
+    { text: "、キャッシュです。", mark: false },
+  ]);
+});
+
+test("marking never changes the text, and every lesson shows its structure", () => {
+  for (const t of TOOLS) {
+    for (const c of t.cards) assert.equal(markStructure(c.answer, [t]).map((p) => p.text).join(""), c.answer);
+    const example = lessonFor({ type: "tool", tool: t.id });
+    assert.ok(markStructure(example.answer, [t]).some((p) => p.mark), t.id);
+  }
 });
