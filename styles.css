@@ -200,7 +200,7 @@ dialog .main { width: 100%; min-height: 4rem; font-size: 1.0625rem; }
 .switch::before { content: "Off"; order: 1; font-size: 1rem; font-weight: 400; color: var(--soft); }
 .switch::after { content: ""; order: 2; box-sizing: border-box; width: 52px; height: 30px; border: 2px solid var(--soft); border-radius: 15px; background: radial-gradient(circle at 13px 13px, var(--soft) 10px, #0000 10.5px); }
 .switch[aria-pressed=true]::before { content: "On"; font-weight: 700; color: var(--ink); }
-.switch[aria-pressed=true]::after { border-color: var(--ink); background: radial-gradient(circle at 35px 13px, var(--on-ink) 10px, var(--ink) 10.5px); }
+.switch[aria-pressed=true]::after { border-color: var(--ink); background: radial-gradient(circle at 35px 13px, var(--on-ink) 10px, #0000 10.5px) var(--ink); }
 #guide h1 { font-size: 1.625rem; }
 #guide h2 { font-size: 1rem; font-weight: 400; color: var(--soft); }
 #guide ol { padding-left: 1.3em; list-style: decimal; }
