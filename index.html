@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>jp-command</title>
+<meta name="description" content="Drill the structures of clear spoken Japanese until they are automatic.">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <span id="progress" aria-live="polite"></span>
+  <nav>
+    <button id="sound" type="button"></button>
+    <button id="view" type="button">All tools</button>
+  </nav>
+</header>
+<div id="clock" aria-hidden="true"><i></i></div>
+<main id="main"></main>
+<footer id="actions"></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

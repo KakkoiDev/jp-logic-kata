@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f4ef, #16171a);
+  --ink: light-dark(#1d1c1a, #eceae4);
+  --soft: light-dark(#625e56, #a5a29a);
+  --line: light-dark(#d9d4c8, #35373c);
+  --red: light-dark(#bc002d, #ff6b81);
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body {
+  min-height: 100dvh; max-width: 40rem; margin: auto;
+  padding: env(safe-area-inset-top) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+header, nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+header { min-height: 3.25rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+nav button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25em; }
+#clock { height: 4px; background: var(--line); }
+#clock i { display: block; height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }
+main { flex: 1; padding: 2rem 0; }
+[lang=ja] { line-break: strict; word-break: auto-phrase; }
+.intent, .said { font-size: 1.5rem; font-weight: 650; line-height: 1.4; }
+.frame { color: var(--soft); font-size: 1.1rem; margin-top: .25rem; }
+.facts { margin-top: 2rem; font-size: 1.25rem; line-height: 1.8; }
+.facts span, .answer span { display: block; }
+.answer { margin-top: 2rem; padding-top: 1.5rem; border-top: 3px solid var(--red); font-size: 1.5rem; line-height: 1.7; }
+.note { margin-top: 1rem; color: var(--soft); }
+footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .6rem; }
+footer button { min-height: 4rem; border: 1px solid var(--line); border-radius: .6rem; font-weight: 600; }
+footer .main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.big { font-size: 3rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tool { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.tool summary { cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; }
+.tool summary [lang=ja] { grid-column: 1 / -1; font-size: 1.1rem; }
+.tool .state { color: var(--soft); font-size: .9rem; }
+.tool ul { padding: .25rem 0 0 1.1rem; }
+.tool li { margin-top: .5rem; }

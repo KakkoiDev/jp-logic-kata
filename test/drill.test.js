@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { TOOLS, SITUATIONS } from "../cards.js";
+import { emptyState, parseState, buildRound, record, allowedGrades, showFrame, openSituations, dayCount } from "../drill.js";
+
+const T0 = new Date(2026, 11, 24, 12).getTime();
+const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
+const master = (ids) => ids.reduce((s, id, i) => record(s, { type: "tool", tool: id, card: `${id}:0` }, "instant", T0 + i), emptyState());
+
+test("a first round has 10 cards on 4 new tools", () => {
+  const round = buildRound(emptyState());
+  assert.equal(round.length, 10);
+  assert.equal(new Set(round.map((i) => i.tool)).size, 4);
+  assert.equal(new Set(round.map((i) => i.card)).size, 10);
+});
+
+test("the same tool never comes twice in a row", () => {
+  let state = emptyState();
+  for (let r = 0; r < 40; r++) {
+    const round = buildRound(state);
+    assert.equal(round.length, 10);
+    for (let i = 1; i < round.length; i++)
+      if (round[i].type === "tool") assert.notEqual(round[i].tool, round[i - 1].tool);
+    state = round.reduce((s, item, i) => record(s, item, ["instant", "slow", "missed"][(r + i) % 3], T0 + r * 100 + i), state);
+  }
+});
+
+test("a missed tool comes back first, with different facts", () => {
+  const first = buildRound(emptyState())[0];
+  const next = buildRound(record(emptyState(), first, "missed", T0))[0];
+  assert.equal(next.tool, first.tool);
+  assert.notEqual(next.card, first.card);
+});
+
+test("many misses still leave room for new tools", () => {
+  const state = TOOLS.slice(0, 12).reduce((s, t, i) => record(s, { type: "tool", tool: t.id, card: `${t.id}:0` }, "missed", T0 + i), emptyState());
+  assert.ok(buildRound(state).some((i) => !state.tools[i.tool]));
+});
+
+test("a situation opens once both its tools were instant", () => {
+  const s = SITUATIONS[0];
+  assert.deepEqual(openSituations(emptyState()), []);
+  assert.ok(!openSituations(master([s.tools[0]])).includes(s));
+  assert.ok(openSituations(master(s.tools)).includes(s));
+});
+
+test("a later miss does not close an open situation", () => {
+  const s = SITUATIONS[0];
+  const state = record(master(s.tools), { type: "tool", tool: s.tools[0], card: "x" }, "missed", T0 + 9);
+  assert.ok(openSituations(state).includes(s));
+});
+
+test("a round holds at most 3 situations, a missed one first", () => {
+  let state = master(TOOLS.map((t) => t.id));
+  const last = SITUATIONS.at(-1);
+  state = record(state, { type: "situation", card: last.id }, "missed", T0 + 99);
+  const found = buildRound(state).filter((i) => i.type === "situation");
+  assert.equal(found.length, 3);
+  assert.equal(found[0].card, last.id);
+});
+
+test("every tool and situation is reached with steady instant answers", () => {
+  let state = emptyState();
+  for (let r = 0; r < 30; r++) state = play(state, buildRound(state), "instant", T0 + r * 100);
+  for (const t of TOOLS) assert.ok(state.tools[t.id], t.id);
+  for (const s of SITUATIONS) assert.ok(state.cards[s.id], s.id);
+});
+
+test("instant is not offered after the timer ran out", () => {
+  assert.deepEqual(allowedGrades(false), ["instant", "slow", "missed"]);
+  assert.deepEqual(allowedGrades(true), ["slow", "missed"]);
+});
+
+test("the structure is shown until it has been said once", () => {
+  const item = { type: "tool", tool: "not-but", card: "not-but:0" };
+  assert.equal(showFrame(emptyState(), "not-but"), true);
+  assert.equal(showFrame(record(emptyState(), item, "missed", T0), "not-but"), true);
+  assert.equal(showFrame(record(emptyState(), item, "slow", T0), "not-but"), false);
+});
+
+test("the day count adds up and starts again the next day", () => {
+  const state = play(emptyState(), buildRound(emptyState()), "slow");
+  assert.equal(dayCount(state, T0), 10);
+  assert.equal(dayCount(state, T0 + 86400000), 0);
+});
+
+test("saved progress survives a round trip and damage starts afresh", () => {
+  const state = play(emptyState(), buildRound(emptyState()), "slow");
+  assert.deepEqual(parseState(JSON.stringify(state)), state);
+  for (const bad of [null, "", "{", "[]", "null", '{"tools":1}']) assert.deepEqual(parseState(bad), emptyState());
+});
