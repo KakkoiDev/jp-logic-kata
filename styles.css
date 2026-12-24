@@ -19,8 +19,11 @@ header, nav { display: flex; align-items: center; justify-content: space-between
 header { min-height: 3.25rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
 button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
-nav { gap: 1.1rem; }
-nav button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25em; }
+nav { gap: .8rem; }
+#progress { white-space: nowrap; }
+nav button { min-height: 2.75rem; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
+nav .switch { min-height: 2rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
+nav .switch[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 #clock { height: 4px; background: var(--line); }
 #clock i { display: block; height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }
 main { flex: 1; padding: 1.25rem 0 1.5rem; }
@@ -32,7 +35,12 @@ main { flex: 1; padding: 1.25rem 0 1.5rem; }
 .intent, .said { font-size: 1.5rem; font-weight: 650; line-height: 1.4; }
 .frame { color: var(--soft); font-size: 1.1rem; margin-top: .25rem; }
 .facts { font-size: 1.25rem; line-height: 1.8; }
-.facts span, .answer span { display: block; }
+.line { display: block; }
+.said::before { content: "「"; }
+.said::after { content: "」"; }
+rt { font-size: .5em; font-weight: 400; color: var(--soft); user-select: none; }
+:root:not(.furigana) rt { display: none; }
+:root.furigana .facts, :root.furigana .answer, :root.furigana .said { line-height: 2; }
 .answer { font-size: 1.4rem; line-height: 1.6; }
 .answer b { color: var(--red); white-space: nowrap; }
 .note { margin-top: 1rem; color: var(--soft); }

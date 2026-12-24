@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure } from "../drill.js";
+import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, withFurigana } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -97,19 +97,29 @@ test("the lesson's example is not one of the first round's questions", () => {
   for (const item of round) assert.ok(!round.some((i) => i.card === lessonFor(item).id));
 });
 
+const plain = (groups) => groups.flatMap((g) => g.parts).map((p) => p.text).join("");
+
 test("the structure's own words are marked in the answer", () => {
   const notBut = TOOLS.find((t) => t.id === "not-but");
-  assert.deepEqual(markStructure("原因はDBではなく、キャッシュです。", [notBut]), [
-    { text: "原因はDB", mark: false },
-    { text: "ではなく", mark: true },
-    { text: "、キャッシュです。", mark: false },
+  assert.deepEqual(markStructure("DBではなく、Aです。", [notBut]), [
+    { mark: false, parts: [{ text: "DB" }] },
+    { mark: true, parts: [{ text: "ではなく" }] },
+    { mark: false, parts: [{ text: "、Aです。" }] },
   ]);
 });
 
-test("marking never changes the text, and every lesson shows its structure", () => {
+test("a marked word keeps its reading", () => {
+  const riyuu = TOOLS.find((t) => t.id === "riyuu");
+  assert.deepEqual(markStructure("理由【りゆう】は、A。", [riyuu]), [
+    { mark: true, parts: [{ text: "理由", reading: "りゆう" }, { text: "は" }] },
+    { mark: false, parts: [{ text: "、A。" }] },
+  ]);
+});
+
+test("furigana and marking never change the text, and every lesson shows its structure", () => {
   for (const t of TOOLS) {
-    for (const c of t.cards) assert.equal(markStructure(c.answer, [t]).map((p) => p.text).join(""), c.answer);
+    for (const c of t.cards) assert.equal(plain(markStructure(withFurigana(c.answer), [t])), c.answer);
     const example = lessonFor({ type: "tool", tool: t.id });
-    assert.ok(markStructure(example.answer, [t]).some((p) => p.mark), t.id);
+    assert.ok(markStructure(withFurigana(example.answer), [t]).some((g) => g.mark), t.id);
   }
 });

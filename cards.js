@@ -286,3 +286,8 @@ export const SITUATIONS = [
   ["急いでいるので、テストなしで出しませんか？", "急いでいる　それでも：テストは必要　／　テストなし → 不確か：また障害が起きる", ["even-if", "possible"], "急いでいても、テストは必要です。テストなしだと、また障害が起きる可能性があります。"],
   ["この計画に反対ですか？", "反対：全部 ✗　／　懸念：期限", ["not-all", "kenen"], "全部に反対しているわけではありません。懸念は、期限です。"],
 ].map((row, i) => situation(...row, i));
+
+export const allTexts = () => [...new Set([
+  ...TOOLS.flatMap((t) => [t.frame, ...t.cards.flatMap((c) => [c.facts, c.answer])]),
+  ...SITUATIONS.flatMap((s) => [s.said, s.facts, s.answer]),
+])];

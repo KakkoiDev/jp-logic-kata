@@ -1,6 +1,6 @@
 // Network first, so an update shows at once; the cache answers when offline.
 const CACHE = "jp-logic-kata-v1";
-const FILES = ["./", "index.html", "styles.css", "app.js", "drill.js", "cards.js", "manifest.webmanifest", "icon.svg"];
+const FILES = ["./", "index.html", "styles.css", "app.js", "drill.js", "cards.js", "furigana.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (e) =>
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));

@@ -1,5 +1,6 @@
 // Which cards come up, and what an answer changes. No DOM, no storage.
 import { TOOLS, SITUATIONS } from "./cards.js";
+import { FURIGANA } from "./furigana.js";
 
 export const ROUND_SIZE = 10;
 const MAX_NEW = 4;
@@ -104,10 +105,28 @@ export const lessonFor = (item) => byId.get(item.tool).cards.at(-1);
 // The words of a frame that are not placeholders: Xではなく、Y -> ではなく
 const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w.length > 1);
 
-export function markStructure(text, tools) {
+// "原因【げんいん】はDB" where there are readings, else the text itself.
+export const withFurigana = (text) => FURIGANA[text] ?? text;
+
+// Cuts text into groups that are the structure's own words (mark) or not. A
+// part with a reading is a kanji word, and is never cut.
+export function markStructure(text, tools = []) {
+  const parts = [...text.matchAll(/(\p{Script=Han}+)【(.+?)】|./gu)].map(([all, base, reading]) => (base ? { text: base, reading } : { text: all }));
   const words = tools.flatMap(frameWords).sort((a, b) => b.length - a.length);
-  return text
-    .split(new RegExp(`(${words.join("|")})`))
-    .filter(Boolean)
-    .map((part) => ({ text: part, mark: words.includes(part) }));
+  const marked = new Set();
+  if (words.length)
+    for (const m of parts.map((p) => p.text).join("").matchAll(new RegExp(words.join("|"), "g")))
+      for (let i = 0; i < m[0].length; i++) marked.add(m.index + i);
+
+  const groups = [];
+  let at = 0;
+  for (const part of parts) {
+    const mark = marked.has(at);
+    at += part.text.length;
+    if (groups.at(-1)?.mark !== mark) groups.push({ mark, parts: [] });
+    const last = groups.at(-1).parts.at(-1);
+    if (last && !last.reading && !part.reading) last.text += part.text;
+    else groups.at(-1).parts.push(part);
+  }
+  return groups;
 }

@@ -1,6 +1,6 @@
 import { TOOLS } from "./cards.js";
 import {
-  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame,
+  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, withFurigana,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -16,6 +16,7 @@ const save = (name, value) => { try { localStorage.setItem(name, value); } catch
 
 let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
+let furigana = load(`${STORE}/furigana`) === "on";
 let round, index, tally, step, timer;
 let taught = new Set();
 
@@ -25,10 +26,16 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const p = (className, ...children) => el("p", { className }, ...children);
-const ja = (className, ...children) => el("p", { className, lang: "ja" }, ...children);
-const facts = (text) => ja("facts", ...text.split(/　／　|　/).map((t) => el("span", {}, t)));
-const answer = (text, tools) => ja("answer", ...text.split(/(?<=。)/).map((sentence) =>
-  el("span", {}, ...markStructure(sentence, tools).map((part) => (part.mark ? el("b", {}, part.text) : part.text)))));
+// Readings are always in the page; the furigana switch only shows or hides them.
+const ruby = (text, tools) => markStructure(text, tools).map(({ mark, parts }) => {
+  const nodes = parts.map((part) => (part.reading ? el("ruby", {}, part.text, el("rt", {}, part.reading)) : part.text));
+  return mark ? el("b", {}, ...nodes) : el("span", {}, ...nodes);
+});
+const jaText = (tag, className, text) => el(tag, { className, lang: "ja" }, ...ruby(withFurigana(text)));
+const jaLines = (className, text, split, tools) =>
+  el("p", { className, lang: "ja" }, ...withFurigana(text).split(split).filter(Boolean).map((line) => el("span", { className: "line" }, ...ruby(line, tools))));
+const facts = (text) => jaLines("facts", text, /　／　|　/);
+const answer = (text, tools) => jaLines("answer", text, /(?<=。)/, tools);
 const button = (label, onclick, className = "") => el("button", { type: "button", onclick, className }, ...[label].flat());
 
 const hush = () => window.speechSynthesis?.cancel();
@@ -96,7 +103,7 @@ function teach() {
   show("teach", "New", [
     p("label", "New pattern, no timer"),
     el("h1", { className: "intent" }, t.intent),
-    ja("frame", t.frame),
+    jaText("p", "frame", t.frame),
     p("label", "With these facts"),
     facts(example.facts),
     p("label", "You say"),
@@ -108,18 +115,18 @@ function teach() {
 
 function promptNodes(item, card) {
   if (item.type === "situation")
-    return [p("label", "A colleague says"), ja("said", `「${card.said}」`), p("label", "Answer out loud with these facts"), facts(card.facts)];
+    return [p("label", "A colleague says"), jaText("p", "said", card.said), p("label", "Answer out loud with these facts"), facts(card.facts)];
   const [t] = card.tools;
   return [
     p("label", "Use this pattern"),
     el("h1", { className: "intent" }, t.intent),
-    ...(showFrame(state, t.id) ? [ja("frame", t.frame)] : []),
+    ...(showFrame(state, t.id) ? [jaText("p", "frame", t.frame)] : []),
     p("label", "Say these facts out loud"),
     facts(card.facts),
   ];
 }
 
-const place = () => `${index + 1} of ${round.length}`;
+const place = () => `${index + 1}/${round.length}`;
 
 function ask() {
   const item = round[index];
@@ -161,25 +168,34 @@ function finish() {
 
 function showTools() {
   const instant = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length;
-  show("tools", `${instant} of ${TOOLS.length} got it`, TOOLS.map((t) =>
+  show("tools", `${instant}/${TOOLS.length} got it`, TOOLS.map((t) =>
     el("details", { className: "tool" },
       el("summary", {},
         el("span", {}, t.intent),
         el("span", { className: "state" }, GRADES[state.tools[t.id]?.grade]?.[0] ?? "New"),
-        el("span", { lang: "ja" }, t.frame)),
-      el("ul", { lang: "ja" }, ...t.cards.map((c) => el("li", {}, c.answer))))), []);
+        jaText("span", "", t.frame)),
+      el("ul", { lang: "ja" }, ...t.cards.map((c) => jaText("li", "", c.answer))))), []);
 }
 
 const back = () => (round ? next() : help());
 $("tools").onclick = () => (step === "tools" ? back() : showTools());
 $("help").onclick = () => (step === "help" ? next() : help());
 
-const labelSound = () => { $("sound").textContent = sound ? "Sound on" : "Sound off"; };
+const showSwitches = () => {
+  $("sound").setAttribute("aria-pressed", sound);
+  $("furigana").setAttribute("aria-pressed", furigana);
+  document.documentElement.classList.toggle("furigana", furigana);
+};
+$("furigana").onclick = () => {
+  furigana = !furigana;
+  save(`${STORE}/furigana`, furigana ? "on" : "off");
+  showSwitches();
+};
 $("sound").onclick = () => {
   sound = !sound;
   save(`${STORE}/sound`, sound ? "on" : "off");
   if (!sound) hush();
-  labelSound();
+  showSwitches();
 };
 
 addEventListener("keydown", (event) => {
@@ -198,7 +214,7 @@ document.addEventListener("visibilitychange", () => {
   else ask();
 });
 
-labelSound();
+showSwitches();
 if (Object.keys(state.cards).length) startRound();
 else help();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
