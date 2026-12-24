@@ -19,13 +19,14 @@ header, .tools { display: flex; align-items: center; justify-content: space-betw
 header { min-height: 3.25rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
 button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
-.tools { gap: .8rem; }
+main:focus { outline: none; }
+.tools { gap: .5rem; font-size: .85rem; }
 nav { display: grid; grid-template-columns: repeat(3, 1fr); }
 nav button { min-height: 2.75rem; padding: 0; color: var(--soft); }
 nav button[aria-current] { color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px var(--ink); }
 #progress { white-space: nowrap; }
 .tools button { min-height: 2.75rem; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
-.tools .switch { min-height: 2rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
+.tools .switch { min-height: 2rem; padding: 0 .55rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
 .tools .switch[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 #clock { height: 4px; background: var(--line); }
 #clock i { display: block; height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }

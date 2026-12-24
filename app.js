@@ -18,6 +18,7 @@ const save = (name, value) => { try { localStorage.setItem(name, value); } catch
 let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
 let furigana = load(`${STORE}/furigana`) === "on";
+let timed = load(`${STORE}/timer`) !== "off";
 let round, index, tally, step, timer;
 let answered = null; // the card on screen has been revealed: { late }
 let talk = null; // the opinion being practised
@@ -55,6 +56,7 @@ function stopClock() {
 }
 function startClock(seconds, onEnd) {
   stopClock();
+  if (!timed) return;
   bar.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], seconds * 1000);
   timer = setTimeout(onEnd, seconds * 1000);
 }
@@ -72,6 +74,8 @@ function show(name, progress, body, actions) {
   $("main").replaceChildren(...body);
   $("actions").replaceChildren(...actions);
   scrollTo(0, 0);
+  // The old controls are gone: keyboard and screen reader go on from the new text.
+  $("main").focus({ preventScroll: true });
 }
 
 function startRound() {
@@ -117,15 +121,15 @@ function teach() {
   say(example.answer);
 }
 
-function promptNodes(item, card) {
+function promptNodes(item, card, limit = "") {
   if (item.type === "situation")
-    return [p("label", "A colleague says"), jaText("p", "said", card.said), p("label", "Answer out loud with these facts"), facts(card.facts)];
+    return [p("label", "A colleague says"), jaText("p", "said", card.said), p("label", `Answer out loud with these facts${limit}`), facts(card.facts)];
   const [t] = card.tools;
   return [
     p("label", "Use this pattern"),
     el("h1", { className: "intent" }, t.intent),
     ...(showFrame(state, t.id) ? [jaText("p", "frame", t.frame)] : []),
-    p("label", "Say these facts out loud"),
+    p("label", `Say these facts out loud${limit}`),
     facts(card.facts),
   ];
 }
@@ -136,7 +140,7 @@ function ask() {
   answered = null;
   const item = round[index];
   const card = describe(item);
-  show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
+  show("ask", place(), promptNodes(item, card, timed ? `, ${card.seconds} seconds` : ""), [button("Show answer", () => reveal(false), "main")]);
   startClock(card.seconds, () => reveal(true));
 }
 
@@ -217,7 +221,7 @@ function plan() {
       talk.notes = {};
       plan();
     })]),
-    button("Speak, 60 seconds", speak, "main"),
+    button(timed ? "Speak, 60 seconds" : "Speak", speak, "main"),
   ]);
 }
 
@@ -226,7 +230,7 @@ function speak() {
   talk.view = speak;
   const seconds = PASSES[talk.pass];
   const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
-  show("speak", `${seconds} seconds`, [
+  show("speak", timed ? `${seconds} seconds` : `${talk.pass + 1}/${PASSES.length}`, [
     ...(talk.fix ? [el("div", { className: "tip" }, talk.fix.tip, ...(talk.fix.phrase ? [jaText("p", "frame", talk.fix.phrase)] : []))] : []),
     ...question(),
     ...(talk.pass < 2 ? notes.flatMap(({ id, label }) => [p("label", label), el("p", { className: "plan-line", lang: "ja" }, talk.notes[id])]) : [p("note", "No notes this time.")]),
@@ -249,7 +253,7 @@ function check() {
   }
   show("check", `${talk.pass + 1}/${PASSES.length} said`, [
     el("h1", { className: "intent" }, "What is the one thing to fix?"),
-    p("note", `Then say it again in ${PASSES[talk.pass + 1]} seconds.`),
+    p("note", timed ? `Then say it again in ${PASSES[talk.pass + 1]} seconds.` : "Then say it again, shorter."),
     ...FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.pass += 1; speak(); }, "choice")),
   ], []);
 }
@@ -274,6 +278,7 @@ $("help").onclick = help;
 
 const showSwitches = () => {
   $("sound").setAttribute("aria-pressed", sound);
+  $("timer").setAttribute("aria-pressed", timed);
   $("furigana").setAttribute("aria-pressed", furigana);
   document.documentElement.classList.toggle("furigana", furigana);
 };
@@ -281,6 +286,15 @@ $("furigana").onclick = () => {
   furigana = !furigana;
   save(`${STORE}/furigana`, furigana ? "on" : "off");
   showSwitches();
+};
+$("timer").onclick = () => {
+  timed = !timed;
+  save(`${STORE}/timer`, timed ? "on" : "off");
+  showSwitches();
+  if (step === "plan") plan();
+  else if (step === "check") check();
+  else restartClock();
+  $("timer").focus();
 };
 $("sound").onclick = () => {
   sound = !sound;
@@ -306,6 +320,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 showSwitches();
-if (Object.keys(state.cards).length) startRound();
+if (Object.keys({ ...state.cards, ...state.opinions }).length) startRound();
 else help();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -54,6 +54,10 @@ export function record(state, item, grade, now) {
       mastered: Boolean(before?.mastered) || grade === "instant",
     };
   }
+  // Which of the two patterns failed is not known, so both come back.
+  if (item.type === "situation" && grade === "missed")
+    for (const id of SITUATIONS.find((s) => s.id === item.card).tools)
+      if (next.tools[id]?.grade === "instant") next.tools[id] = { ...next.tools[id], grade: "slow" };
   return next;
 }
 

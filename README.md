@@ -12,9 +12,12 @@ that the structure comes without thinking.
 - **Situations**: a colleague says something and you answer with two patterns,
   which are not named. Each opens once both its patterns have been rated "Got it". 20 seconds.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts.
+  Missing a situation brings back both its patterns.
 - **Opinion**: answer a work question, yours or one of 10, in 60, 45, then 30 seconds.
   After each try you pick one thing to fix. The notes are gone for the last one.
 - You grade yourself. No microphone, account or AI. Progress stays in the browser.
+
+The timer, furigana and sound can each be switched off.
 
 Keys: Space presses the main button; 1, 2, 3 grade.
 

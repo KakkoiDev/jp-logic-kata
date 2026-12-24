@@ -123,3 +123,13 @@ test("furigana and marking never change the text, and every lesson shows its str
     assert.ok(markStructure(withFurigana(example.answer), [t]).some((g) => g.mark), t.id);
   }
 });
+
+test("missing a situation brings both its patterns back, but keeps it open", () => {
+  const s = SITUATIONS[0];
+  const item = { type: "situation", card: s.id };
+  const state = record(master(s.tools), item, "missed", T0 + 9);
+  assert.deepEqual(s.tools.map((id) => state.tools[id].grade), ["slow", "slow"]);
+  assert.deepEqual(new Set(buildRound(state).filter((i) => i.type === "tool").slice(0, 2).map((i) => i.tool)), new Set(s.tools));
+  assert.ok(openSituations(state).includes(s));
+  assert.deepEqual(record(master(s.tools), item, "slow", T0 + 9).tools, master(s.tools).tools);
+});

@@ -36,3 +36,7 @@ test("every tool is needed by at least one situation", () => {
 });
 
 test("28 situations", () => assert.equal(SITUATIONS.length, 28));
+
+test("a concrete example always follows the claim it supports", () => {
+  for (const { answer } of [...TOOLS.flatMap((t) => t.cards), ...SITUATIONS]) assert.doesNotMatch(answer, /^具体例を挙げると/, answer);
+});
