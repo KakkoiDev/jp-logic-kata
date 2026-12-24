@@ -86,7 +86,7 @@ function help() {
     p("label", "2. Say the sentence out loud before the red bar runs out"),
     p("label", "3. Compare, then rate how fast it came"),
     answer(example.answer, [t]),
-    p("note", "✓ yes, ✗ no, → led to, ← because, A < B: B is more. New patterns are shown first, with no timer."),
+    p("note", "✓ yes, ✗ no, → led to, ← because, ＋ and, A < B: B is more. New patterns are shown first, with no timer."),
   ], [button(round ? "Back to practice" : "Start", round ? next : startRound, "main")]);
 }
 

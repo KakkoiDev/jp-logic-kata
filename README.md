@@ -4,7 +4,7 @@ Speaking drill for putting an opinion you already have into clear Japanese. You
 see a pattern and a few facts, say the sentence aloud, then compare. The aim is
 that the structure comes without thinking.
 
-- **Patterns**: 14 structures (not X but Y, yes but, reason, experience...) and 10
+- **Patterns**: 24 structures (not X but Y, yes but, reason, experience...) and 10
   signpost words (要点, 結論, 懸念...), each with 5 sets of facts. A new one is shown
   first with no timer, then 10 seconds a card.
 - **Situations**: a colleague says something and you answer with two patterns,
