@@ -3,28 +3,33 @@ import { FIXES } from "./opinions.js";
 
 const API = "https://api.deepseek.com";
 const RATE = 16000;
-const MAX_SECONDS = 119; // DeepSeek takes at most 120
+export const MAX_SECONDS = 119; // DeepSeek takes at most 120
 
+// Each problem: what happened, and what the learner can do about it.
 const PROBLEMS = {
-  401: "DeepSeek refused the key. Check it in AI feedback.",
-  402: "Your DeepSeek balance is empty.",
-  429: "DeepSeek is busy. Try again in a moment.",
-  503: "DeepSeek is busy. Try again in a moment.",
+  key: ["DeepSeek refused your key", "It may be deleted or changed. Check it, then send this try again."],
+  balance: ["Your DeepSeek balance is empty", "Go on without AI now, and add money later."],
+  busy: ["DeepSeek is busy", "Wait a moment, then send this try again."],
+  slow: ["DeepSeek took too long to answer", "Send this try again, or go on without AI."],
+  offline: ["You are offline", "You can practice without AI, or send this try when you are back online."],
+  unreachable: ["DeepSeek could not be reached", "Check your connection, then send this try again."],
+  failed: ["DeepSeek had a problem", "It is not your key or your connection. Send this try again."],
+  broken: ["The advice came back broken", "DeepSeek heard you, but its answer could not be read. Ask for it again."],
+  nothing: ["Nothing was heard", "Hold the phone closer, or check that the right microphone is in use."],
 };
+const problem = (kind) => Object.assign(new Error(PROBLEMS[kind][0]), { kind, hint: PROBLEMS[kind][1] });
+const STATUS = { 401: "key", 402: "balance", 429: "busy", 503: "busy" };
 
 async function call(key, path, options, send) {
   let response;
   try {
     response = await send(API + path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(45000) });
   } catch (error) {
-    throw new Error(error.name === "TimeoutError" ? "DeepSeek took too long to answer." : "No connection to DeepSeek.");
+    throw problem(error.name === "TimeoutError" ? "slow" : globalThis.navigator?.onLine === false ? "offline" : "unreachable");
   }
-  if (!response.ok) throw new Error(PROBLEMS[response.status] ?? `DeepSeek answered with error ${response.status}.`);
-  return response.json();
+  if (!response.ok) throw problem(STATUS[response.status] ?? "failed");
+  return response.json().catch((error) => { throw problem(error.name === "TimeoutError" ? "slow" : "failed"); });
 }
-
-// Sending the same recording again would not help.
-const unheard = () => Object.assign(new Error("Nothing was heard."), { speakAgain: true });
 
 export const checkKey = (key, send = fetch) => call(key, "/models", {}, send);
 
@@ -32,7 +37,7 @@ export async function transcribe(key, wav, send = fetch) {
   const body = new FormData();
   body.append("file", wav, "speech.wav");
   const text = (await call(key, "/v1/tools/asr", { method: "POST", body }, send)).text?.trim();
-  if (!text) throw unheard();
+  if (!text) throw problem("nothing");
   return text;
 }
 
@@ -56,7 +61,7 @@ export function parseFeedback(content, heard) {
   const fix = FIXES.find((f) => f.id === data?.fix);
   const text = (name) => (typeof data?.[name] === "string" ? data[name].trim() : "");
   const better = fix?.id === "clear" ? "" : text("better");
-  if (!fix || !text("why") || (fix.id !== "clear" && !better)) throw new Error("The feedback could not be read.");
+  if (!fix || !text("why") || (fix.id !== "clear" && !better)) throw problem("broken");
   return { fix, why: text("why"), quote: better && heard.includes(text("quote")) ? text("quote") : "", better };
 }
 
@@ -83,10 +88,22 @@ export function encodeWav(samples, rate) {
   return view.buffer;
 }
 
+// 0 for silence to 1 for a loud voice, on the scale we hear: -60 to -15 decibels.
+export function loudness(samples) {
+  const power = samples.reduce((sum, v) => sum + v * v, 0) / samples.length;
+  return Math.max(0, Math.min(1, (10 * Math.log10(power + 1e-9) + 60) / 45));
+}
+export const isVoice = (level) => level > 0.3;
+
 // Records until finish(), which gives a WAV file, or cancel(). Both release the microphone.
 export async function openMicrophone() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const release = () => stream.getTracks().forEach((track) => track.stop());
+  const context = new AudioContext(); // before the wait, while the tap still counts
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((error) => { context.close(); throw error; });
+  const release = () => { stream.getTracks().forEach((track) => track.stop()); context.close(); };
+  const meter = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(meter);
+  context.resume().catch(() => {});
+  const samples = new Float32Array(meter.fftSize);
   const recorder = new MediaRecorder(stream);
   const chunks = [];
   recorder.ondataavailable = (e) => chunks.push(e.data);
@@ -98,11 +115,17 @@ export async function openMicrophone() {
     release();
   };
   return {
-    cancel: () => { stop(); },
+    // How loud it is now, or null while the browser gives no sound to measure.
+    level: () => {
+      if (context.state !== "running") return null;
+      meter.getFloatTimeDomainData(samples);
+      return loudness(samples);
+    },
+    cancel: release, // at once: the recording is not wanted
     finish: async () => {
       await stop();
       const data = await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer();
-      const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(data).catch(() => { throw unheard(); });
+      const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(data).catch(() => { throw problem("nothing"); });
       return new Blob([encodeWav(audio.getChannelData(0), RATE)], { type: "audio/wav" });
     },
   };

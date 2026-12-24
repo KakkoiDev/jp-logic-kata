@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkKey, encodeWav, feedback, parseFeedback, transcribe } from "../ai.js";
+import { checkKey, encodeWav, feedback, isVoice, loudness, parseFeedback, transcribe } from "../ai.js";
 
 const heard = "えっと、テストがまだなので、来週がいいと思います。";
 const reply = (o) => JSON.stringify({ fix: "late", why: "Your point came last.", quote: "来週がいいと思います。", better: "来週がいいと思います。理由は、テストがまだだからです。", ...o });
@@ -30,7 +30,7 @@ test("feedback names one known fix and gives a clearer sentence", () => {
 test("words the learner did not say are not quoted back", () => assert.equal(parseFeedback(reply({ quote: "反対です。" }), heard).quote, ""));
 test("a clear answer needs no rewrite", () => assert.equal(parseFeedback(reply({ fix: "clear" }), heard).better, ""));
 test("an unusable reply is an error, not feedback", () => {
-  for (const bad of ["   ", "not json", "null", reply({ fix: "other" }), reply({ better: "" }), reply({ why: 3 })]) assert.throws(() => parseFeedback(bad, heard), /could not be read/);
+  for (const bad of ["   ", "not json", "null", reply({ fix: "other" }), reply({ better: "" }), reply({ why: 3 })]) assert.throws(() => parseFeedback(bad, heard), { kind: "broken" });
 });
 
 test("the key goes only to DeepSeek, in the header", async () => {
@@ -48,11 +48,24 @@ test("the key goes only to DeepSeek, in the header", async () => {
   assert.ok(sent.messages[1].content.includes(heard) && sent.messages[1].content.includes("質問？"));
 });
 
-test("each failure says what to do", async () => {
-  for (const [status, words] of [[401, /key/i], [402, /balance/i], [429, /busy/i], [503, /busy/i], [500, /500/]])
-    await assert.rejects(transcribe("k", new Blob(["x"]), server(status, {}).send), words);
-  await assert.rejects(transcribe("k", new Blob(["x"]), async () => { throw new TypeError("Failed to fetch"); }), /connection/i);
-  await assert.rejects(transcribe("k", new Blob(["x"]), server(200, { text: " " }).send), /nothing/i);
-  await assert.rejects(transcribe("k", new Blob(["x"]), server(200, { text: " " }).send), { speakAgain: true });
-  await assert.rejects(checkKey("k", server(401, {}).send), /key/i);
+test("each failure has its own kind, title and next step", async () => {
+  const fails = (send, kind) => assert.rejects(transcribe("k", new Blob(["x"]), send), (e) => {
+    assert.equal(e.kind, kind);
+    assert.ok(e.message && e.hint, kind);
+    return true;
+  });
+  for (const [status, kind] of [[401, "key"], [402, "balance"], [429, "busy"], [503, "busy"], [500, "failed"]]) await fails(server(status, {}).send, kind);
+  await fails(async () => { throw new TypeError("Failed to fetch"); }, "unreachable");
+  await fails(async () => { throw new DOMException("late", "TimeoutError"); }, "slow");
+  await fails(async () => new Response("<html>"), "failed");
+  await fails(server(200, { text: " " }).send, "nothing");
+  await assert.rejects(checkKey("k", server(401, {}).send), { kind: "key" });
+});
+
+test("loudness tells a voice from a quiet room", () => {
+  const tone = (peak) => Float32Array.from({ length: 2048 }, (_, i) => peak * Math.sin(i / 5));
+  assert.equal(loudness(new Float32Array(2048)), 0);
+  assert.ok(!isVoice(loudness(tone(0.003))), "a quiet room");
+  assert.ok(isVoice(loudness(tone(0.03))), "a soft voice");
+  assert.equal(loudness(tone(1)), 1);
 });

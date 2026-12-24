@@ -26,11 +26,12 @@
 </header>
 <main id="main" tabindex="-1"></main>
 <footer>
-  <div id="clock"><div class="track" aria-hidden="true"><i></i></div><span id="seconds" role="timer"></span></div>
+  <div id="deck"></div>
+  <div id="clock"><div class="track" aria-hidden="true"><i></i></div><span class="left" role="timer"></span></div>
   <div id="actions"></div>
 </footer>
 <dialog id="menu" aria-label="Menu">
-  <p id="menu-note">The clock starts again when you go back</p>
+  <div id="menu-note"></div>
   <nav aria-label="Sections in the menu">
     <button data-go="cards" type="button">Cards</button>
     <button data-go="opinion" type="button">Opinion</button>
@@ -40,21 +41,26 @@
     <button id="furigana" class="switch" type="button"><span>Furigana<small>Readings above kanji</small></span></button>
     <button id="sound" class="switch" type="button"><span>Sound<small>Hear the answer</small></span></button>
     <button id="timer" class="switch" type="button"><span>Timer<small>10 seconds, or 20 for a situation</small></span></button>
+    <button id="menu-ai" type="button"><span>AI feedback</span><span id="menu-ai-state" class="go"></span></button>
     <button id="help" type="button">How to practice</button>
   </div>
   <form method="dialog"><button id="menu-close" class="main"></button></form>
 </dialog>
 <dialog id="ai" aria-labelledby="ai-title">
-  <h1 id="ai-title">AI feedback</h1>
-  <p>DeepSeek listens to each try, then gives you one thing to fix and a clearer sentence.</p>
+  <h1 id="ai-title"></h1>
+  <p id="ai-lead"></p>
+  <div id="ai-saved"><p><small>Your DeepSeek API key</small>Saved in this browser</p><button id="ai-change" class="link" type="button">Change</button></div>
+  <dl>
+    <div><dt>What DeepSeek gets</dt><dd>Your voice and words. Leave out client and company details.</dd></div>
+    <div><dt>Where your key stays</dt><dd>In this browser. Other pages on this web address could read it, so use a separate key with a small balance.</dd></div>
+  </dl>
   <form id="ai-form">
     <label class="field"><span>Your DeepSeek API key</span><input id="ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <p id="ai-status" role="status"></p>
-    <button id="ai-save" class="main">Save key</button>
+    <div id="ai-status" role="status"></div>
+    <a class="link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Get a key from DeepSeek</a>
+    <div class="pair"><button id="ai-close" type="button">Close</button><button id="ai-save" class="main">Check and save</button></div>
   </form>
-  <p class="note">Your voice and words go to DeepSeek. Leave out client and company details.</p>
-  <p class="note">The key is stored in this browser. Other pages on this web address could read it, so use a separate key and keep the balance small.</p>
-  <div class="pair"><button id="ai-remove" type="button">Remove key</button><button id="ai-close" type="button">Close</button></div>
+  <div id="ai-on" class="pair"><button id="ai-remove" type="button">Remove key</button><button id="ai-done" class="main" type="button">Close</button></div>
 </dialog>
 <dialog id="guide" aria-labelledby="guide-title">
   <h1 id="guide-title">How to practice</h1>

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, weakTools, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, usedTools, weakTools, withFurigana } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -148,4 +148,12 @@ test("weak patterns are listed in the order the next round uses, without the kno
   assert.deepEqual(weakTools(state).map((t) => t.id), ["not-as", "same"]);
   assert.deepEqual(buildRound(state).slice(0, 2).map((i) => i.tool), ["not-as", "same"]);
   assert.deepEqual(weakTools(emptyState()), []);
+});
+
+test("in free text, a pattern is marked only when all its words are there", () => {
+  const ids = (text) => usedTools(text).map((t) => t.id);
+  assert.deepEqual(ids("来週がいいと思います。理由は、テストがまだだからです。"), ["reason"]);
+  assert.deepEqual(ids("来週がいいと思います。理由は、テストです。"), []);
+  assert.deepEqual(ids("とても良い案だと思います。"), []);
+  assert.deepEqual(ids("原因はDBではなく、キャッシュです。"), ["not-but"]);
 });

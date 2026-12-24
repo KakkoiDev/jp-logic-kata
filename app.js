@@ -1,8 +1,8 @@
 import { GROUPS, TOOLS } from "./cards.js";
-import { checkKey, feedback, openMicrophone, transcribe } from "./ai.js";
+import { MAX_SECONDS, checkKey, feedback, isVoice, openMicrophone, transcribe } from "./ai.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
-  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, weakTools, withFurigana,
+  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, usedTools, weakTools, withFurigana,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -22,7 +22,8 @@ let furigana = load(`${STORE}/furigana`) === "on";
 let timed = load(`${STORE}/timer`) !== "off";
 let key = load(`${STORE}/deepseek-key`) ?? "";
 let mic = null; // the recording in progress
-let round, index, results, step, timer;
+let attempt = null; // the wait for a microphone
+let round, index, results, step, timer, meter;
 let answered = null; // the card on screen has been revealed: { late }
 let talk = null; // the opinion being practised
 let taught = new Set();
@@ -88,8 +89,9 @@ function stopClock() {
 // Leaving the screen, or opening something over it, throws the recording away.
 function pause() {
   stopClock();
+  clearInterval(meter);
   mic?.cancel();
-  mic = null;
+  mic = attempt = null;
 }
 function startClock(seconds, onEnd) {
   stopClock();
@@ -100,7 +102,7 @@ function startClock(seconds, onEnd) {
   const tick = () => {
     const left = Math.ceil((end - performance.now()) / 1000);
     if (left <= 0) onEnd();
-    else $("seconds").textContent = `${left} s`;
+    else for (const node of document.querySelectorAll(".left")) node.textContent = `${left} s`;
   };
   timer = setInterval(tick, 200);
   tick();
@@ -109,6 +111,7 @@ function startClock(seconds, onEnd) {
 function glide(node, from, duration) {
   if (calm.matches || !node || !from) return;
   const to = node.getBoundingClientRect();
+  if (!to.width || !from.width) return;
   const at = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
   node.animate([{ transformOrigin: "0 0", transform: at }, { transformOrigin: "0 0", transform: "none" }], { duration, easing: "ease-out" });
 }
@@ -134,6 +137,8 @@ function show(name, progress, body, actions) {
   pause();
   hush();
   document.body.dataset.step = name;
+  delete document.body.dataset.mic;
+  $("deck").replaceChildren();
   document.body.classList.toggle("talk", body[0]?.classList.contains("band") ?? false);
   document.body.toggleAttribute("data-hint", name !== "plan");
   document.body.classList.toggle("sections", SECTION_STEPS.includes(name));
@@ -179,16 +184,21 @@ function help() {
 function openMenu() {
   menu.returnValue = "";
   const running = timed && ["ask", "speak"].includes(step);
+  $("menu-note").replaceChildren(...(mic ? [
+    p("question", "The microphone is off and this recording is deleted."),
+    p("note", timed ? `Your ${PASSES[talk.pass]} seconds start again when you go back.` : "You start again when you go back."),
+  ] : running ? [p("note", "The clock starts again when you go back")] : []));
+  $("menu-ai").hidden = !OPINION_STEPS.includes(step);
+  $("menu-ai-state").textContent = key ? "On" : "Set up";
   pause();
   hush();
-  $("menu-note").hidden = !running;
   $("menu-close").textContent = SECTION_STEPS.includes(step) ? "Close" : "Back to practice";
   menu.showModal();
 }
 guide.onclose = () => (round ? restart() : startRound());
-menu.onclose = () => { if (!guide.open) restart(); };
+menu.onclose = () => restart();
 // A clock that was stopped starts again from the full time.
-const restart = () => ({ ask, speak, plan, check })[step]?.();
+const restart = () => { if (!menu.open && !guide.open && !ai.open) ({ ask, speak, plan, check })[step]?.(); };
 
 function teach() {
   const [t] = describe(round[index]).tools;
@@ -205,7 +215,7 @@ const group = (...children) => el("div", { className: "group" }, ...children);
 const pattern = (label, t, withFrame) =>
   el("div", { className: "group pattern" }, p("label", label), el("h1", {}, t.intent), ...(withFrame ? [frame(t)] : []));
 // What someone says to you, as one large speech bubble across the top.
-const band = (label, said) => el("section", { className: "band" }, p("label", label), said);
+const band = (label, said, ...more) => el("section", { className: "band" }, p("label", label), said, ...more);
 
 function promptNodes(item, card) {
   if (item.type === "situation")
@@ -309,13 +319,26 @@ function showTools() {
   ], []);
 }
 
+const micIcon = () => el("i", { className: "mic", innerHTML: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5A2.5 2.5 0 0 1 12.5 5v4.5a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5z" fill="currentColor"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3"/></svg>' });
+// Your voice as a line: one bar for each second. With `rest`, a thin line shows the time left.
+function voice(bars, total = Math.max(bars.length, 20), rest = false) {
+  const path = bars.map((level, i) => {
+    const height = Math.max(4, level * 100);
+    const width = rest && i === bars.length - 1 ? 0.95 : 0.66;
+    return `M${i} ${50 - height / 2}h${width}v${height}h-${width}z`;
+  }).join("");
+  const line = rest ? `<rect x="${bars.length}" y="48.6" width="${Math.max(0, total - bars.length)}" height="2.8"/>` : "";
+  return `<svg viewBox="0 0 ${total} 100" preserveAspectRatio="none" aria-hidden="true">${line}<path d="${path}"/></svg>`;
+}
+const voiceLine = (html, className = "") => el("div", { className: `voice ${className}`, innerHTML: html });
+
 // --- Opinion: plan it, say it, fix one thing, say it again shorter.
 function newTalk() {
   const queue = nextTopics(state);
   talk = { queue, topic: queue[0], notes: {}, pass: 0, fix: null, view: plan };
   plan();
 }
-const question = () => band("Answer this", talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question || "…") : jaText("p", "said", talk.topic.question));
+const question = (...more) => band("Answer this", talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question || "…") : jaText("p", "said", talk.topic.question), ...more);
 
 function plan() {
   talk.view = plan;
@@ -329,16 +352,16 @@ function plan() {
     talk.notes = {};
     plan();
   };
+  const swap = button(own ? "Use a ready question" : "Use my own question", () => {
+    talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
+    plan();
+  }, "link");
   show("plan", "", [
-    own ? band("Answer this", field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; })) : question(),
+    own ? band("Answer this", field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; }), swap) : question(swap),
     el("div", { className: "group plan" },
-      button(own ? "Use a ready question" : "Use my own question", () => {
-        talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
-        plan();
-      }, "link"),
       p("label", "Plan it in a few words, not full sentences"),
       el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter))),
-      button(key ? "AI feedback is on" : "Turn on AI feedback", openAi, "link")),
+      button([micIcon(), el("span", {}, "AI feedback", el("small", {}, key ? "DeepSeek listens to each try" : "One fix after each try")), el("span", { className: "go" }, key ? "On" : "Set up")], openAi, `ai-row${key ? " on" : ""}`)),
   ], [
     ...(own ? [] : [button("Other question", other, "other")]),
     button(timed ? "Speak, 60 seconds" : "Speak", speak, "main"),
@@ -349,37 +372,79 @@ function plan() {
 function speak() {
   talk.view = speak;
   const seconds = PASSES[talk.pass];
-  const phrase = (talk.pass < 2 && talk.better) || talk.fix?.phrase;
+  const last = talk.pass === PASSES.length - 1;
+  const better = last ? "" : talk.better;
   const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
   show("speak", timed ? `${seconds} seconds` : `${talk.pass + 1}/${PASSES.length}`, [
     question(),
-    ...(talk.fix ? [el("div", { className: "tip" }, p("", talk.fix.tip), ...(phrase ? [jaText("p", "phrase", phrase)] : []))] : []),
-    ...(key ? [el("p", { id: "mic", className: "label", role: "status" }, "Starting the microphone…")] : []),
-    talk.pass < 2
-      ? el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, talk.notes[id]))))
-      : p("label", "No notes this time."),
+    ...(talk.fix ? [el("div", { className: "tip" }, el("h1", {}, talk.fix.tip),
+      ...(better ? [answer(better, usedTools(better))] : talk.fix.phrase && !(key && last) ? [jaText("p", "phrase", talk.fix.phrase)] : []))] : []),
+    last
+      ? p("label", "No notes this time.")
+      : el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, talk.notes[id])))),
   ], [button("I'm done", said, "main")]);
-  if (key) listen(() => startClock(seconds, said));
+  if (key) listen(seconds, last);
   else startClock(seconds, said);
 }
 
+const QUIET_AFTER = 4; // seconds
+const SCROLL = 60; // seconds on the line when there is no timer
+
 // The clock waits for the microphone. Without one, the try goes on and you judge it yourself.
-async function listen(ready) {
-  const line = $("mic");
+async function listen(seconds, last) {
+  const own = attempt = {};
+  const total = timed ? seconds : SCROLL;
+  const status = el("span", { role: "status" }, "Starting the microphone…");
+  const line = voiceLine(voice([], total, true));
+  const note = p("note", timed ? "The clock starts when it is ready" : "Speak when it is ready");
+  const deck = (name, ...parts) => { document.body.dataset.mic = name; $("deck").replaceChildren(...parts); };
+  const alone = () => {
+    attempt = null;
+    deck("off", p("question", "No microphone, so no AI for this try"),
+      p("note", `Keep speaking, then ${last ? "judge it yourself" : "pick your own fix"}. To use AI, allow the microphone in your browser.`));
+    $("actions").replaceChildren(button("I'm done", said, "main"));
+    startClock(seconds, said);
+  };
+  deck("starting", el("div", { className: "head" }, el("span", { className: "hearing" }, micIcon(), status), el("span", { className: "left" }, timed ? `${seconds} s` : "")), line, note);
+  $("actions").replaceChildren(talk.pass ? button("Go on without AI", alone) : button("Back to the plan", plan));
+
   const opened = await openMicrophone().catch(() => null);
-  if (!line.isConnected || menu.open || guide.open || document.hidden) { opened?.cancel(); return; }
+  if (attempt !== own || document.hidden) { opened?.cancel(); return; }
+  if (!opened) { alone(); return; }
+  attempt = null;
   mic = opened;
-  line.textContent = opened ? "Recording for DeepSeek" : "No microphone. You can judge this try yourself.";
-  line.classList.toggle("recording", Boolean(opened));
-  ready();
+  mic.bars = [];
+  document.body.dataset.mic = "on";
+  $("actions").replaceChildren(button("I'm done", said, "main"));
+  const start = performance.now();
+  let voiceAt = null; // the second you were last heard
+  const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  const measure = () => {
+    const now = (performance.now() - start) / 1000;
+    const { bars } = mic;
+    const level = mic.level();
+    while (bars.length <= now) bars.push(0);
+    bars[bars.length - 1] = Math.max(bars.at(-1), level ?? 0);
+    if (isVoice(level ?? 0)) voiceAt = now;
+    const quiet = level !== null && now - (voiceAt ?? 0) >= QUIET_AFTER;
+    write(status, quiet ? "Not hearing you" : voiceAt === null ? "Recording" : "Hearing you");
+    write(note, quiet ? "Speak up, or move closer to the microphone" : timed ? "Goes to DeepSeek when you finish" : "Goes to DeepSeek when you finish, or after two minutes");
+    const shown = [...bars.slice(0, -1), calm.matches ? 0 : level ?? 0].slice(-total);
+    line.innerHTML = voice(shown, total, true);
+    if (now >= MAX_SECONDS) said();
+  };
+  startClock(seconds, said);
+  meter = setInterval(measure, 100);
+  measure();
 }
 
 function said() {
   if (step !== "speak") return;
   if (!mic) { check(); return; }
+  const { bars } = mic;
   const recording = mic.finish();
   mic = null;
-  talk.heard = { recording };
+  talk.heard = { recording, bars };
   study(talk.heard);
 }
 
@@ -387,7 +452,7 @@ function said() {
 async function study(heard) {
   const update = () => { if (talk.heard === heard && step === "review") review(); };
   const { question } = talk.topic;
-  heard.error = "";
+  heard.error = null;
   talk.view = review;
   review();
   try {
@@ -395,63 +460,130 @@ async function study(heard) {
     update();
     heard.result = await feedback(key, question, heard.text);
   } catch (error) {
-    heard.error = error.message;
-    heard.speakAgain = error.speakAgain;
+    heard.error = error;
   }
   update();
 }
 
+// After a try: waiting, a problem, or one fix. The line of your voice stays through all three.
 function review() {
-  const { text, result, error } = talk.heard;
+  const { text, result, error, bars } = talk.heard;
+  const from = document.querySelector("main .voice, #deck .voice")?.getBoundingClientRect();
   const last = talk.pass === PASSES.length - 1;
-  const again = timed ? `Say it again, ${PASSES[talk.pass + 1]} seconds` : "Say it again";
-  const transcript = text ? el("p", { className: "heard", lang: "ja" }, text) : "";
-  const own = button(last ? "Last check" : "Choose the fix myself", check, result && !last ? "" : "main");
-  show("review", `${talk.pass + 1}/${PASSES.length} said`, result ? [
-    group(el("h1", {}, result.fix.id === "clear" ? "Your point was clear" : result.fix.tip), p("note", result.why)),
-    ...(result.quote ? [group(p("label", "You said"), el("p", { className: "quote", lang: "ja" }, result.quote))] : []),
-    ...(result.better ? [group(p("label", "Clearer"), answer(result.better, []))] : []),
-    el("details", { className: "transcript" }, el("summary", {}, "All it heard. Check for mistakes"), transcript),
-  ] : [
-    el("h1", {}, error || (text ? "Finding one thing to fix…" : "Writing down what you said…")),
-    ...(text ? [group(p("label", "It heard"), transcript)] : []),
-  ], result ? [
-    own,
-    ...(last ? [] : [button(again, () => { Object.assign(talk, { fix: result.fix, better: result.better }); talk.pass += 1; speak(); }, "main")]),
-  ] : [...(error ? [talk.heard.speakAgain ? button("Speak again", speak) : button("Try again", () => study(talk.heard))] : []), own]);
+  const own = (main) => button(last ? "Last check" : "Pick my own fix", check, main ? "main" : "");
+  const repeat = (words) => button(timed ? `${words}, ${PASSES[talk.pass]} seconds` : words, speak, "link");
+  const words = (className, ...children) => el("p", { className: `heard ${className}`, lang: "ja" }, ...children);
+  const [body, actions] = result ? fixed() : error ? failed() : waiting();
+  show("review", `${talk.pass + 1}/${PASSES.length} said`, body, actions);
+  glide(document.querySelector("main .voice"), from, 200);
   if (result?.better) say(result.better);
+
+  function waiting() {
+    const ink = voice(bars);
+    return [[
+      voiceLine(ink + ink, text ? "sweep small" : "sweep"),
+      el("div", { role: "status" }, el("h1", {}, text ? "Finding one thing to fix" : "Writing down what you said"), ...(text ? [] : [p("note", "Next: finding one thing to fix")])),
+      text
+        ? el("section", { className: "panel fresh" }, p("label", "It heard this. Is it what you said?"), words("large", text), repeat("No, speak again"))
+        : el("div", { className: "meanwhile" }, p("label", "While you wait"), p("ask", "Was your point in your first sentence?")),
+    ], [own(false)]];
+  }
+
+  function failed() {
+    const send = (main, label = "Send it again") => button(label, () => study(talk.heard), main ? "main" : "");
+    const choices = {
+      key: () => [own(false), button("Check the key", openAi, "main")],
+      balance: () => [send(false), own(true)],
+      offline: () => [send(false), own(true)],
+      nothing: () => [own(false), button("Speak again", speak, "main")],
+      broken: () => [own(false), send(true, "Ask again")],
+    };
+    return [[
+      el("div", {}, voiceLine(voice(bars)), p("note", error.kind === "nothing" ? "No voice in this try" : "Your try is kept, so you can send it again")),
+      el("div", { role: "alert" }, el("h1", {}, error.message), p("hint", error.hint ?? "Send this try again, or go on without AI."),
+        ...(error.kind === "balance" ? [el("a", { className: "link", href: "https://platform.deepseek.com/top_up", target: "_blank", rel: "noreferrer" }, "Open DeepSeek billing")] : [])),
+      ...(error.kind === "broken" ? [group(p("label", "It heard"), words("", text))] : []),
+    ], (choices[error.kind] ?? (() => [own(false), send(true)]))()];
+  }
+
+  function fixed() {
+    const next = last ? [own(true)] : [own(false), button(timed ? `Speak, ${PASSES[talk.pass + 1]} seconds` : "Speak again", () => {
+      Object.assign(talk, { fix: result.fix, better: result.better });
+      talk.pass += 1;
+      speak();
+    }, "main")];
+    const clear = result.fix.id === "clear";
+    const title = el("div", { className: "fix fresh" }, el("h1", {}, clear ? "Your point was clear" : result.fix.tip),
+      p("", clear && !last ? "Now say the same message in fewer words." : result.why));
+    if (clear) return [[title, el("section", { className: "panel fresh" }, p("label", "You said"), answer(text, usedTools(text)), repeat("Heard wrong? Speak again"))], next];
+    const quote = result.quote || (text.length <= 60 ? text : "");
+    const at = text.indexOf(result.quote);
+    const all = result.quote ? [text.slice(0, at), el("mark", {}, result.quote), text.slice(at + result.quote.length)] : [text];
+    return [[
+      el("div", { className: "yours" },
+        voiceLine(voice(bars)),
+        el("details", { open: wide.matches },
+          el("summary", {}, el("span", { className: "shut" }, "You said"), el("span", { className: "shut check" }, "Check what it heard"),
+            el("span", { className: "open" }, "All it heard"), el("span", { className: "open check" }, "Close")),
+          words("", ...all), repeat("Heard wrong? Speak again")),
+        ...(quote ? [words("quote", quote)] : [])),
+      title,
+      el("section", { className: "panel fresh" }, p("label", last ? "Clearer. For next time" : "Clearer. Say this next"), answer(result.better, usedTools(result.better))),
+    ], next];
+  }
 }
 
 const ai = $("ai");
+let fresh = false; // a key was just saved
+function drawAi(on) {
+  $("ai-title").textContent = on ? "AI feedback is on" : "One fix after each try";
+  $("ai-lead").textContent = on ? "DeepSeek listens to each try. You can always pick your own fix." : "DeepSeek listens, then gives you one thing to fix and a clearer sentence.";
+  $("ai-saved").hidden = $("ai-on").hidden = !on;
+  $("ai-form").hidden = on;
+  $("ai-key").value = "";
+  $("ai-status").replaceChildren();
+}
 function openAi() {
-  $("ai-key").value = key;
-  $("ai-status").textContent = "";
-  $("ai-remove").hidden = !key;
+  drawAi(Boolean(key) && talk?.heard?.error?.kind !== "key");
   ai.showModal();
 }
 $("ai-form").onsubmit = async (event) => {
   event.preventDefault();
   const typed = $("ai-key").value.trim();
-  if (!typed) { $("ai-status").textContent = "Paste your DeepSeek key first."; return; }
-  $("ai-status").textContent = "Checking the key…";
+  const status = (title, hint = "") => $("ai-status").replaceChildren(p("question", title), p("note", hint));
+  if (!typed) { status("Paste your DeepSeek key first."); return; }
+  status("Checking the key…");
   $("ai-save").disabled = true;
   try {
     await checkKey(typed);
+    if (!ai.open) return; // closed while checking: nothing is saved
     key = typed;
     save(`${STORE}/deepseek-key`, key);
+    fresh = true;
     ai.close();
   } catch (error) {
-    $("ai-status").textContent = `${error.message} Not saved.`;
+    if (error.kind === "key") status("DeepSeek refused this key. It is not saved.", "Copy the whole key and paste it again.");
+    else status(`${error.message}. The key is not saved.`, "Try again in a moment.");
+  } finally {
+    $("ai-save").disabled = false;
   }
-  $("ai-save").disabled = false;
 };
 $("ai-remove").onclick = () => {
   key = "";
   try { localStorage.removeItem(`${STORE}/deepseek-key`); } catch { /* storage is off */ }
   ai.close();
 };
-$("ai-close").onclick = () => ai.close();
-ai.onclose = () => { $("ai-key").value = ""; if (step === "plan") plan(); };
+$("ai-change").onclick = () => { drawAi(false); $("ai-key").focus(); };
+$("ai-close").onclick = $("ai-done").onclick = () => ai.close();
+$("menu-ai").onclick = () => { openAi(); menu.close(); };
+// A new key sends the try that the old one could not.
+ai.onclose = () => {
+  $("ai-key").value = "";
+  const resend = fresh && step === "review" && talk.heard.error?.kind === "key";
+  fresh = false;
+  if (resend) study(talk.heard);
+  else restart();
+};
 
 function check() {
   talk.view = check;
@@ -537,7 +669,7 @@ addEventListener("keydown", (event) => {
 });
 // Time away from the app is not thinking time: the card starts again.
 document.addEventListener("visibilitychange", () => {
-  if (guide.open || menu.open || !["ask", "speak"].includes(step)) return;
+  if (guide.open || menu.open || ai.open || !["ask", "speak"].includes(step)) return;
   if (document.hidden) pause();
   else restart();
 });

@@ -113,6 +113,9 @@ export const lessonFor = (item) => byId.get(item.tool).cards.at(-1);
 // The words of a frame that are not placeholders: Xではなく、Y -> ではなく
 const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w.length > 1);
 
+// The structures used in free text, such as a sentence from the AI.
+export const usedTools = (text) => TOOLS.filter((t) => t.kind === "structure" && t.marker.test(text) && frameWords(t).every((w) => text.includes(w)));
+
 // "原因【げんいん】はDB" where there are readings, else the text itself.
 export const withFurigana = (text) => FURIGANA[text] ?? text;
 
