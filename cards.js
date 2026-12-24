@@ -289,6 +289,15 @@ export const SITUATIONS = [
   ["この計画に反対ですか？", "この計画に反対：全部 ✗　／　懸念：期限", ["not-all", "kenen"], "この計画の全部に反対しているわけではありません。懸念は、期限です。"],
 ].map((row, i) => situation(...row, i));
 
+// How the Patterns list is divided.
+export const GROUPS = [
+  { name: "Compare", tools: ["not-but", "better", "same", "not-as", "side", "either"] },
+  { name: "Reason and result", tools: ["reason", "result", "evidence", "purpose", "experience"] },
+  { name: "Limits and conditions", tools: ["concede", "possible", "condition", "exception", "requires", "even-if", "not-all"] },
+  { name: "Order and explain", tools: ["sequence", "example", "restate", "also", "change", "if-had"] },
+  { name: "Signpost words", tools: ["youten", "ketsuron", "riyuu", "zentei", "kadai", "kenen", "riten", "ketten", "daian", "gutairei"] },
+];
+
 export const allTexts = () => [...new Set([
   ...TOOLS.flatMap((t) => [t.frame, ...t.cards.flatMap((c) => [c.facts, c.answer])]),
   ...SITUATIONS.flatMap((s) => [s.said, s.facts, s.answer]),

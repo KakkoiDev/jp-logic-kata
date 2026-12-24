@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOOLS, SITUATIONS } from "../cards.js";
+import { GROUPS, TOOLS, SITUATIONS } from "../cards.js";
 
 const byId = new Map(TOOLS.map((t) => [t.id, t]));
 
@@ -39,4 +39,8 @@ test("28 situations", () => assert.equal(SITUATIONS.length, 28));
 
 test("a concrete example always follows the claim it supports", () => {
   for (const { answer } of [...TOOLS.flatMap((t) => t.cards), ...SITUATIONS]) assert.doesNotMatch(answer, /^具体例を挙げると/, answer);
+});
+
+test("every pattern is in exactly one group", () => {
+  assert.deepEqual(GROUPS.flatMap((g) => g.tools).sort(), TOOLS.map((t) => t.id).sort());
 });

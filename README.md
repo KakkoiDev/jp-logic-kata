@@ -24,7 +24,7 @@ Keys: Space presses the main button; 1, 2, 3 grade.
     npm start   # http://127.0.0.1:4847
     npm test
 
-After changing `cards.js`, rebuild the furigana and check the printed readings:
+After changing `cards.js`, rebuild the furigana and line breaks, and check the printed readings:
 
     uv run tools/build-furigana.py
 

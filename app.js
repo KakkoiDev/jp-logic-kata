@@ -1,7 +1,7 @@
-import { TOOLS } from "./cards.js";
+import { GROUPS, TOOLS } from "./cards.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
-  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, withFurigana,
+  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, weakTools, withFurigana,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -19,7 +19,7 @@ let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
 let furigana = load(`${STORE}/furigana`) === "on";
 let timed = load(`${STORE}/timer`) !== "off";
-let round, index, tally, step, timer;
+let round, index, results, step, timer;
 let answered = null; // the card on screen has been revealed: { late }
 let talk = null; // the opinion being practised
 let taught = new Set();
@@ -30,16 +30,42 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const p = (className, ...children) => el("p", { className }, ...children);
+const mark = (grade = "new", height = 4) => {
+  const node = el("i", { className: `mark ${grade}` });
+  node.style.setProperty("--h", `${height}px`);
+  node.ariaHidden = "true";
+  return node;
+};
+// X, Y and Z in a pattern are places to fill: they are drawn as boxes.
+const slots = (text) => text.split(/([XYZ])/).filter(Boolean).map((t) => (/^[XYZ]$/.test(t) ? el("span", { className: "slot" }, t) : t));
 // Readings are always in the page; the furigana switch only shows or hides them.
-const ruby = (text, tools) => markStructure(text, tools).map(({ mark, parts }) => {
-  const nodes = parts.map((part) => (part.reading ? el("ruby", {}, part.text, el("rt", {}, part.reading)) : part.text));
-  return mark ? el("b", {}, ...nodes) : el("span", {}, ...nodes);
-});
+// Each phrase is a box, so a line only breaks between phrases, also around readings.
+const ruby = (text, tools, cut = (t) => [t]) => {
+  const out = [el("span", { className: "phrase" })];
+  for (const { mark: own, parts } of markStructure(text, tools)) {
+    const add = (...nodes) => out.at(-1).append(own ? el("b", {}, ...nodes) : el("span", {}, ...nodes));
+    for (const part of parts) {
+      if (part.reading) add(el("ruby", {}, part.text, el("rt", {}, part.reading)));
+      else part.text.replaceAll("\u2060", "").split(/(\u200b| (?=[→←]))/).forEach((piece, i) => {
+        if (i % 2) out.push(...(piece === " " ? [" "] : []), el("span", { className: "phrase" }));
+        else if (piece) add(...cut(piece));
+      });
+    }
+  }
+  return out;
+};
 const jaText = (tag, className, text) => el(tag, { className, lang: "ja" }, ...ruby(withFurigana(text)));
+const frame = (t) => el("p", { className: "frame", lang: "ja" }, ...ruby(withFurigana(t.frame), [t], slots));
 const jaLines = (className, text, split, tools) =>
-  el("p", { className, lang: "ja" }, ...withFurigana(text).split(split).filter(Boolean).map((line) => el("span", { className: "line" }, ...ruby(line, tools))));
-const facts = (text) => jaLines("facts", text, /　／　|　/);
-const answer = (text, tools) => jaLines("answer", text, /(?<=。)/, tools);
+  el("p", { className, lang: "ja" }, ...withFurigana(text).split(split).filter(Boolean).map((line) => el("span", { className: "line" }, ...ruby(line.replace(/(?<=[→←<=＋]) /g, "\u00a0"), tools))));
+// An arrow stays with what it leads to. --n: the widest line, in full-width characters.
+const facts = (text) => {
+  const node = jaLines("facts", text, /\u200b*　(?:\u200b*／\u200b*　)?\u200b*/);
+  const width = (line) => [...line].reduce((sum, c) => sum + (c.charCodeAt() < 256 ? 0.6 : 1), 0);
+  node.style.setProperty("--n", Math.max(...text.split(/　／　|　/).map(width)));
+  return el("div", { className: "fit" }, node);
+};
+const answer = (text, tools) => jaLines(`answer${text.length > 30 ? " long" : ""}${text.length > 65 ? " longest" : ""}`, text, /(?<=。)\u200b?/, tools);
 const button = (label, onclick, className = "") => el("button", { type: "button", onclick, className }, ...[label].flat());
 
 const hush = () => window.speechSynthesis?.cancel();
@@ -49,27 +75,65 @@ function say(text) {
   speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: "ja-JP" }));
 }
 
-const bar = $("clock").firstElementChild;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const bar = document.querySelector("#clock i");
 function stopClock() {
-  clearTimeout(timer);
+  clearInterval(timer);
   bar.getAnimations().forEach((a) => a.cancel());
+  $("clock").hidden = true;
 }
 function startClock(seconds, onEnd) {
   stopClock();
   if (!timed) return;
-  bar.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], seconds * 1000);
-  timer = setTimeout(onEnd, seconds * 1000);
+  $("clock").hidden = false;
+  bar.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: seconds * 1000, easing: calm.matches ? `steps(${seconds})` : "linear" });
+  const end = performance.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.ceil((end - performance.now()) / 1000);
+    if (left <= 0) onEnd();
+    else $("seconds").textContent = `${left} s`;
+  };
+  timer = setInterval(tick, 200);
+  tick();
+}
+// Moves an element from where another one was to its own place.
+function glide(node, from, duration) {
+  if (calm.matches || !node || !from) return;
+  const to = node.getBoundingClientRect();
+  const at = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+  node.animate([{ transformOrigin: "0 0", transform: at }, { transformOrigin: "0 0", transform: "none" }], { duration, easing: "ease-out" });
 }
 
+// The line at the top: this round's ratings, or the three tries of an opinion.
+function drawStrip(name) {
+  const cells = ["speak", "check"].includes(name)
+    ? PASSES.map((seconds, i) => {
+      const said = i < talk.pass || (i === talk.pass && name === "check");
+      const node = mark(said ? "instant" : i === talk.pass ? "now" : "todo");
+      node.style.flexGrow = seconds;
+      return node;
+    })
+    : (round ?? []).map((_, i) => mark(results[i] ?? (i === index ? "now" : "todo")));
+  $("strip").replaceChildren(...cells);
+}
+
+const OPINION_STEPS = ["plan", "speak", "check", "done"];
+// Between tasks the sections are one tap away; during one they are in the menu.
+const SECTION_STEPS = ["end", "plan", "done", "tools"];
 function show(name, progress, body, actions) {
   step = name;
   stopClock();
   hush();
+  document.body.dataset.step = name;
+  document.body.classList.toggle("talk", body[0]?.classList.contains("band") ?? false);
+  document.body.toggleAttribute("data-hint", name !== "plan");
+  document.body.classList.toggle("sections", SECTION_STEPS.includes(name));
   $("progress").textContent = progress;
-  const tab = name === "tools" ? "tools" : ["plan", "speak", "check", "done"].includes(name) ? "opinion" : "cards";
-  for (const id of ["cards", "opinion", "tools"]) {
-    if (id === tab) $(id).setAttribute("aria-current", "page");
-    else $(id).removeAttribute("aria-current");
+  drawStrip(name);
+  const tab = name === "tools" ? "tools" : OPINION_STEPS.includes(name) ? "opinion" : "cards";
+  for (const node of document.querySelectorAll("[data-go]")) {
+    if (node.dataset.go === tab) node.setAttribute("aria-current", "page");
+    else node.removeAttribute("aria-current");
   }
   $("main").replaceChildren(...body);
   $("actions").replaceChildren(...actions);
@@ -81,7 +145,7 @@ function show(name, progress, body, actions) {
 function startRound() {
   round = buildRound(state);
   index = 0;
-  tally = { instant: 0, slow: 0, missed: 0 };
+  results = [];
   next();
 }
 
@@ -91,46 +155,57 @@ function next() {
   else ask();
 }
 
-// Help lies over the current screen, so closing it returns exactly there.
+// Menu and Help lie over the current screen, so closing them returns exactly there.
 const guide = $("guide");
+const menu = $("menu");
 function help() {
   stopClock();
   hush();
+  const first = !round;
+  guide.classList.toggle("first", first);
+  $("guide-close").textContent = first ? "Start" : "Close";
   guide.showModal();
+  guide.scrollTop = 0;
 }
-guide.onclose = () => {
-  if (!round) startRound();
-  else restartClock();
-};
+function openMenu() {
+  menu.returnValue = "";
+  const running = timed && ["ask", "speak"].includes(step);
+  stopClock();
+  hush();
+  $("menu-note").hidden = !running;
+  $("menu-close").textContent = SECTION_STEPS.includes(step) ? "Close" : "Back to practice";
+  menu.showModal();
+}
+guide.onclose = () => (round ? restart() : startRound());
+menu.onclose = () => { if (!guide.open) restart(); };
 // A clock that was stopped starts again from the full time.
-const restartClock = () => { if (step === "ask") ask(); else if (step === "speak") speak(); };
+const restart = () => ({ ask, speak, plan, check })[step]?.();
 
 function teach() {
   const [t] = describe(round[index]).tools;
   const example = lessonFor(round[index]);
-  show("teach", "New", [
-    p("label", "New pattern, no timer"),
-    el("h1", { className: "intent" }, t.intent),
-    jaText("p", "frame", t.frame),
-    p("label", "With these facts"),
-    facts(example.facts),
-    p("label", "You say"),
-    answer(example.answer, [t]),
-    p("note", "Read it out loud. Next, you build one yourself from new facts."),
+  show("teach", place(), [
+    pattern("New pattern, no timer", t, true),
+    group(p("label", "With these facts"), facts(example.facts)),
+    group(p("label", "You say"), answer(example.answer, [t]), p("note", "Read it out loud. Next, you build one yourself from new facts.")),
   ], [button("I said it, try one", () => { taught.add(t.id); ask(); }, "main")]);
   say(example.answer);
 }
 
-function promptNodes(item, card, limit = "") {
+const group = (...children) => el("div", { className: "group" }, ...children);
+const pattern = (label, t, withFrame) =>
+  el("div", { className: "group pattern" }, p("label", label), el("h1", {}, t.intent), ...(withFrame ? [frame(t)] : []));
+// What someone says to you, as one large speech bubble across the top.
+const band = (label, said) => el("section", { className: "band" }, p("label", label), said);
+
+function promptNodes(item, card) {
   if (item.type === "situation")
-    return [p("label", "A colleague says"), jaText("p", "said", card.said), p("label", `Answer out loud with these facts${limit}`), facts(card.facts)];
+    return [band("A colleague says", jaText("p", "said", card.said)), group(p("label", "Answer out loud with these facts"), facts(card.facts))];
   const [t] = card.tools;
+  const missed = state.tools[t.id]?.grade === "missed";
   return [
-    p("label", "Use this pattern"),
-    el("h1", { className: "intent" }, t.intent),
-    ...(showFrame(state, t.id) ? [jaText("p", "frame", t.frame)] : []),
-    p("label", `Say these facts out loud${limit}`),
-    facts(card.facts),
+    pattern(missed ? "Missed last time. New facts" : "Use this pattern", t, showFrame(state, t.id)),
+    group(p("label", "Say these facts out loud"), facts(card.facts)),
   ];
 }
 
@@ -140,14 +215,21 @@ function ask() {
   answered = null;
   const item = round[index];
   const card = describe(item);
-  show("ask", place(), promptNodes(item, card, timed ? `, ${card.seconds} seconds` : ""), [button("Show answer", () => reveal(false), "main")]);
+  show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
   startClock(card.seconds, () => reveal(true));
 }
 
 function reveal(late) {
   if (step !== "ask") return;
   answered = { late };
+  const from = document.querySelector(".facts").getBoundingClientRect();
+  const size = parseFloat(getComputedStyle(document.querySelector(".facts")).fontSize);
   showAnswer();
+  const node = document.querySelector(".facts");
+  const scale = size / parseFloat(getComputedStyle(node).fontSize);
+  const { width, height } = node.getBoundingClientRect();
+  glide(node, { x: from.x, y: from.y, width: width * scale, height: height * scale }, 160);
+  if (!calm.matches) document.querySelector(".result").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: 160, fill: "backwards" });
   say(describe(round[index]).answer);
 }
 
@@ -156,40 +238,66 @@ function showAnswer() {
   const card = describe(item);
   show("reveal", place(), [
     ...promptNodes(item, card),
-    p("label", answered.late ? "Time is up. One good answer" : "One good answer"),
-    answer(card.answer, card.tools),
-    ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : []),
+    el("div", { className: "group result" },
+      p("label", answered.late ? "Time is up. One good answer" : "One good answer"),
+      answer(card.answer, card.tools),
+      ...(answered.late ? [p("note", "The clock timed your tap, not your speech. Rate what you said.")] : []),
+      ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : [])),
+  ], [
     p("question", "How did your sentence come out?"),
-  ], Object.entries(GRADES).map(([g, [label, hint]]) => button([label, el("small", {}, hint)], () => grade(g))));
+    ...Object.entries(GRADES).map(([g, [label, hint]]) => button([mark(g, 5), label, el("small", {}, hint)], () => grade(g), "rate")),
+  ]);
 }
 
 function grade(g) {
   if (step !== "reveal") return;
+  const from = document.querySelector(`.rate .${g}`).getBoundingClientRect();
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
   answered = null;
-  tally[g] += 1;
+  results.push(g);
   index += 1;
   next();
+  glide($("strip").children[index - 1], from, 200);
 }
 
 function finish() {
-  show("end", `${dayCount(state, Date.now())} today`, [
-    p("big", `${tally.instant} of ${round.length}`),
-    el("h1", { className: "intent" }, "said without a pause"),
-    p("note", `${tally.slow} slow, ${tally.missed} missed. The next round starts with your weak patterns, on new facts.`),
-  ], [button("Next round", startRound, "main")]);
+  const count = (g) => results.filter((r) => r === g).length;
+  const weak = count("slow") + count("missed");
+  show("end", "", [
+    group(p("big", `${count("instant")} of ${round.length}`), el("h1", {}, "said without a pause")),
+    el("ol", { className: "results" }, ...round.map((item, i) => el("li", {},
+      mark(results[i], 5),
+      el("span", {}, item.type === "situation" ? "Situation" : describe(item).tools[0].intent),
+      el("small", {}, GRADES[results[i]][0])))),
+    p("note", weak
+      ? `${count("slow")} slow, ${count("missed")} missed. The next round starts with your weak patterns, on new facts.`
+      : "The next round adds new patterns or new facts."),
+  ], [p("today", `${dayCount(state, Date.now())} today`), button("Next round", startRound, "main")]);
 }
 
+const wide = matchMedia("(min-width: 60rem)");
 function showTools() {
-  const instant = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length;
-  show("tools", `${instant}/${TOOLS.length} got it`, TOOLS.map((t) =>
-    el("details", { className: "tool" },
-      el("summary", {},
-        el("span", {}, t.intent),
-        el("span", { className: "state" }, GRADES[state.tools[t.id]?.grade]?.[0] ?? "New"),
-        jaText("span", "", t.frame)),
-      el("ul", { lang: "ja" }, ...t.cards.map((c) => jaText("li", "", c.answer))))), []);
+  const gradeOf = (t) => state.tools[t.id]?.grade;
+  const count = (g) => TOOLS.filter((t) => gradeOf(t) === g).length;
+  const row = (t, withGrade) => el("details", { className: "tool" },
+    el("summary", {}, mark(gradeOf(t)),
+      el("span", {}, t.intent, jaText("span", "ja", t.frame)),
+      el("small", { className: withGrade ? "" : "unseen" }, GRADES[gradeOf(t)]?.[0] ?? "New")),
+    el("ul", { lang: "ja" }, ...t.cards.map((c) => jaText("li", "", c.answer))));
+  const weak = weakTools(state);
+  const strip = (tools) => el("span", { className: "strip" }, ...tools.map((t) => mark(gradeOf(t), 3)));
+  show("tools", "", [
+    el("div", { className: "summary" },
+      group(p("big", `${count("instant")} of ${TOOLS.length}`), p("", "rated Got it, by your own rating")),
+      strip(TOOLS),
+      el("p", { className: "counts" }, ...[["instant", "got it"], ["slow", "slow"], ["missed", "missed"], [undefined, "new"]].map(([g, label]) => el("span", {}, `${count(g)} ${label}`))),
+      ...(weak.length ? [el("section", { className: "weak" }, el("h1", {}, "Work on these next"), ...weak.map((t) => row(t, true)))] : [])),
+    el("div", { className: "all" }, el("h2", {}, `All ${TOOLS.length}`), ...GROUPS.map(({ name, tools }) => {
+      const own = tools.map((id) => TOOLS.find((t) => t.id === id));
+      return el("details", { className: "family", open: wide.matches }, el("summary", {}, el("h3", {}, name), strip(own)), ...own.map((t) => row(t, false)));
+    })),
+  ], []);
 }
 
 // --- Opinion: plan it, say it, fix one thing, say it again shorter.
@@ -198,29 +306,31 @@ function newTalk() {
   talk = { queue, topic: queue[0], notes: {}, pass: 0, fix: null, view: plan };
   plan();
 }
-const question = () => [p("label", "Answer this"), talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question) : jaText("p", "said", talk.topic.question)];
+const question = () => band("Answer this", talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question || "…") : jaText("p", "said", talk.topic.question));
 
 function plan() {
   talk.view = plan;
   const own = talk.topic.id === "own";
   const field = (id, label, value, oninput, starter) =>
-    el("label", { className: "field" }, label, ...(starter ? [" ", jaText("span", "starter", starter)] : []),
+    el("label", { className: "field" }, el("span", {}, label, ...(starter ? [" ", jaText("span", "starter", starter)] : [])),
       el("input", { id, value, lang: "ja", autocomplete: "off", oninput: (e) => oninput(e.target.value) }));
+  const other = () => {
+    talk.queue.push(talk.queue.shift());
+    talk.topic = talk.queue[0];
+    talk.notes = {};
+    plan();
+  };
   show("plan", "", [
-    ...(own ? [field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; })] : question()),
-    button(own ? "Use a ready question" : "Use my own question", () => {
-      talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
-      plan();
-    }, "link"),
-    p("label", "Plan it in a few words, not full sentences"),
-    ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter)),
+    own ? band("Answer this", field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; })) : question(),
+    el("div", { className: "group plan" },
+      button(own ? "Use a ready question" : "Use my own question", () => {
+        talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
+        plan();
+      }, "link"),
+      p("label", "Plan it in a few words, not full sentences"),
+      el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter)))),
   ], [
-    ...(own ? [] : [button("Other question", () => {
-      talk.queue.push(talk.queue.shift());
-      talk.topic = talk.queue[0];
-      talk.notes = {};
-      plan();
-    })]),
+    ...(own ? [] : [button("Other question", other, "other")]),
     button(timed ? "Speak, 60 seconds" : "Speak", speak, "main"),
   ]);
 }
@@ -231,9 +341,11 @@ function speak() {
   const seconds = PASSES[talk.pass];
   const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
   show("speak", timed ? `${seconds} seconds` : `${talk.pass + 1}/${PASSES.length}`, [
-    ...(talk.fix ? [el("div", { className: "tip" }, talk.fix.tip, ...(talk.fix.phrase ? [jaText("p", "frame", talk.fix.phrase)] : []))] : []),
-    ...question(),
-    ...(talk.pass < 2 ? notes.flatMap(({ id, label }) => [p("label", label), el("p", { className: "plan-line", lang: "ja" }, talk.notes[id])]) : [p("note", "No notes this time.")]),
+    question(),
+    ...(talk.fix ? [el("div", { className: "tip" }, p("", talk.fix.tip), ...(talk.fix.phrase ? [jaText("p", "phrase", talk.fix.phrase)] : []))] : []),
+    talk.pass < 2
+      ? el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, talk.notes[id]))))
+      : p("label", "No notes this time."),
   ], [button("I'm done", check, "main")]);
   startClock(seconds, check);
 }
@@ -242,7 +354,7 @@ function check() {
   talk.view = check;
   const last = talk.pass === PASSES.length - 1;
   if (last) {
-    show("check", "Last check", [...question(), p("question", "Would a colleague get your point from your first sentence?")],
+    show("check", "Last check", [question(), el("h1", {}, "Would a colleague get your point from your first sentence?")],
       [["Yes", true], ["Not yet", false]].map(([label, clear]) => button(label, () => {
         state = recordOpinion(state, talk.topic.id, clear, Date.now());
         save(STORE, JSON.stringify(state));
@@ -252,18 +364,17 @@ function check() {
     return;
   }
   show("check", `${talk.pass + 1}/${PASSES.length} said`, [
-    el("h1", { className: "intent" }, "What is the one thing to fix?"),
-    p("note", timed ? `Then say it again in ${PASSES[talk.pass + 1]} seconds.` : "Then say it again, shorter."),
-    ...FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.pass += 1; speak(); }, "choice")),
-  ], []);
+    el("h1", {}, "What is the one thing to fix?"),
+    p("label", timed ? `Then say it again in ${PASSES[talk.pass + 1]} seconds.` : "Then say it again, shorter."),
+  ], FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.pass += 1; speak(); }, "choice")));
 }
 
 function done() {
   talk.view = done;
   show("done", "", [
-    el("h1", { className: "intent" }, talk.clear ? "Your point came first" : "Put your point in the first sentence next time"),
-    ...question(),
-    ...(talk.topic.example ? [p("label", "One way to answer. Yours can disagree"), answer(talk.topic.example, [])] : []),
+    question(),
+    el("h1", {}, talk.clear ? "Your point came first" : "Put your point in the first sentence next time"),
+    ...(talk.topic.example ? [group(p("label", "One way to answer. Yours can disagree"), answer(talk.topic.example, []))] : []),
   ], [
     button("Say it again", () => { Object.assign(talk, { pass: 0, fix: talk.clear ? null : FIXES[0] }); speak(); }),
     button("New question", newTalk, "main"),
@@ -271,10 +382,23 @@ function done() {
 }
 
 // Each section comes back as it was left.
-$("cards").onclick = () => (answered ? showAnswer() : next());
-$("opinion").onclick = () => (talk ? talk.view() : newTalk());
-$("tools").onclick = showTools;
-$("help").onclick = help;
+const GO = {
+  cards: () => (answered ? showAnswer() : next()),
+  opinion: () => (talk ? talk.view() : newTalk()),
+  tools: showTools,
+};
+for (const node of document.querySelectorAll("[data-go]")) node.onclick = () => { GO[node.dataset.go](); menu.close(); };
+$("menu-open").onclick = openMenu;
+$("help").onclick = () => { help(); menu.close(); };
+
+// With the keyboard up there is little room: the plan keeps the question small.
+function fitKeyboard() {
+  const height = visualViewport?.height ?? innerHeight;
+  document.body.classList.toggle("typing", height < 500 && Boolean(document.activeElement?.matches("main input")));
+  document.body.style.setProperty("--screen", `${height}px`);
+}
+visualViewport?.addEventListener("resize", fitKeyboard);
+$("main").addEventListener("focusin", fitKeyboard);
 
 const showSwitches = () => {
   $("sound").setAttribute("aria-pressed", sound);
@@ -291,10 +415,6 @@ $("timer").onclick = () => {
   timed = !timed;
   save(`${STORE}/timer`, timed ? "on" : "off");
   showSwitches();
-  if (step === "plan") plan();
-  else if (step === "check") check();
-  else restartClock();
-  $("timer").focus();
 };
 $("sound").onclick = () => {
   sound = !sound;
@@ -304,7 +424,7 @@ $("sound").onclick = () => {
 };
 
 addEventListener("keydown", (event) => {
-  if (guide.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (guide.open || menu.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
   if (digit) grade(digit);
   else if (event.code === "Space" && !event.target.closest?.("button, summary, input")) {
@@ -314,9 +434,9 @@ addEventListener("keydown", (event) => {
 });
 // Time away from the app is not thinking time: the card starts again.
 document.addEventListener("visibilitychange", () => {
-  if (guide.open || !["ask", "speak"].includes(step)) return;
+  if (guide.open || menu.open || !["ask", "speak"].includes(step)) return;
   if (document.hidden) stopClock();
-  else restartClock();
+  else restart();
 });
 
 showSwitches();

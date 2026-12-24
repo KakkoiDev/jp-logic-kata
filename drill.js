@@ -68,15 +68,18 @@ export const openSituations = (state) =>
 const byNeed = (records) => (a, b) =>
   RANK[records[a.id]?.grade] - RANK[records[b.id]?.grade] || (records[a.id]?.at ?? 0) - (records[b.id]?.at ?? 0);
 
+// What the next round starts with.
+export const weakTools = (state) =>
+  TOOLS.filter((t) => state.tools[t.id] && state.tools[t.id].grade !== "instant").sort(byNeed(state.tools)).slice(0, MAX_WEAK);
+
 export function buildRound(state) {
   const situations = openSituations(state)
     .sort(byNeed(state.cards))
     .slice(0, MAX_SITUATIONS)
     .map((s) => ({ type: "situation", card: s.id }));
 
-  const seen = TOOLS.filter((t) => state.tools[t.id]).sort(byNeed(state.tools));
-  const weak = seen.filter((t) => state.tools[t.id].grade !== "instant").slice(0, MAX_WEAK);
-  const known = seen.filter((t) => state.tools[t.id].grade === "instant");
+  const weak = weakTools(state);
+  const known = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").sort(byNeed(state.tools));
   const fresh = INTRO.filter((t) => !state.tools[t.id]).slice(0, MAX_NEW);
   const pool = [...weak, ...fresh, ...known].slice(0, ROUND_SIZE - situations.length);
 
@@ -113,6 +116,9 @@ const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w
 // "原因【げんいん】はDB" where there are readings, else the text itself.
 export const withFurigana = (text) => FURIGANA[text] ?? text;
 
+// Marks where a line may break (zero width space) and may not (word joiner).
+const bare = (text) => text.replace(/[\u200b\u2060]/g, "");
+
 // Cuts text into groups that are the structure's own words (mark) or not. A
 // part with a reading is a kanji word, and is never cut.
 export function markStructure(text, tools = []) {
@@ -120,14 +126,15 @@ export function markStructure(text, tools = []) {
   const words = tools.flatMap(frameWords).sort((a, b) => b.length - a.length);
   const marked = new Set();
   if (words.length)
-    for (const m of parts.map((p) => p.text).join("").matchAll(new RegExp(words.join("|"), "g")))
+    for (const m of bare(parts.map((p) => p.text).join("")).matchAll(new RegExp(words.join("|"), "g")))
       for (let i = 0; i < m[0].length; i++) marked.add(m.index + i);
 
   const groups = [];
   let at = 0;
   for (const part of parts) {
-    const mark = marked.has(at);
-    at += part.text.length;
+    const size = bare(part.text).length;
+    const mark = size ? marked.has(at) : Boolean(groups.at(-1)?.mark);
+    at += size;
     if (groups.at(-1)?.mark !== mark) groups.push({ mark, parts: [] });
     const last = groups.at(-1).parts.at(-1);
     if (last && !last.reading && !part.reading) last.text += part.text;

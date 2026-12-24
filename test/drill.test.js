@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, weakTools, withFurigana } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -97,7 +97,7 @@ test("the lesson's example is not one of the first round's questions", () => {
   for (const item of round) assert.ok(!round.some((i) => i.card === lessonFor(item).id));
 });
 
-const plain = (groups) => groups.flatMap((g) => g.parts).map((p) => p.text).join("");
+const plain = (groups) => groups.flatMap((g) => g.parts).map((p) => p.text).join("").replace(/[\u200b\u2060]/g, "");
 
 test("the structure's own words are marked in the answer", () => {
   const notBut = TOOLS.find((t) => t.id === "not-but");
@@ -132,4 +132,20 @@ test("missing a situation brings both its patterns back, but keeps it open", () 
   assert.deepEqual(new Set(buildRound(state).filter((i) => i.type === "tool").slice(0, 2).map((i) => i.tool)), new Set(s.tools));
   assert.ok(openSituations(state).includes(s));
   assert.deepEqual(record(master(s.tools), item, "slow", T0 + 9).tools, master(s.tools).tools);
+});
+
+test("a line break inside a pattern word does not stop it being marked", () => {
+  const same = TOOLS.find((t) => t.id === "same");
+  const groups = markStructure("新\u200bAと\u200b同【おな】じくらい\u200b速い", [same]);
+  assert.equal(plain(groups.filter((g) => g.mark)), "と同じくらい");
+  assert.equal(plain(groups), "新Aと同じくらい速い");
+});
+
+test("weak patterns are listed in the order the next round uses, without the known ones", () => {
+  let state = master(["not-but", "better"]);
+  state = record(state, { type: "tool", tool: "same", card: "same:0" }, "slow", T0 + 10);
+  state = record(state, { type: "tool", tool: "not-as", card: "not-as:0" }, "missed", T0 + 11);
+  assert.deepEqual(weakTools(state).map((t) => t.id), ["not-as", "same"]);
+  assert.deepEqual(buildRound(state).slice(0, 2).map((i) => i.tool), ["not-as", "same"]);
+  assert.deepEqual(weakTools(emptyState()), []);
 });
