@@ -1,4 +1,5 @@
 import { GROUPS, TOOLS } from "./cards.js";
+import { checkKey, feedback, openMicrophone, transcribe } from "./ai.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
   buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, weakTools, withFurigana,
@@ -19,6 +20,8 @@ let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
 let furigana = load(`${STORE}/furigana`) === "on";
 let timed = load(`${STORE}/timer`) !== "off";
+let key = load(`${STORE}/deepseek-key`) ?? "";
+let mic = null; // the recording in progress
 let round, index, results, step, timer;
 let answered = null; // the card on screen has been revealed: { late }
 let talk = null; // the opinion being practised
@@ -82,6 +85,12 @@ function stopClock() {
   bar.getAnimations().forEach((a) => a.cancel());
   $("clock").hidden = true;
 }
+// Leaving the screen, or opening something over it, throws the recording away.
+function pause() {
+  stopClock();
+  mic?.cancel();
+  mic = null;
+}
 function startClock(seconds, onEnd) {
   stopClock();
   if (!timed) return;
@@ -106,9 +115,9 @@ function glide(node, from, duration) {
 
 // The line at the top: this round's ratings, or the three tries of an opinion.
 function drawStrip(name) {
-  const cells = ["speak", "check"].includes(name)
+  const cells = ["speak", "check", "review"].includes(name)
     ? PASSES.map((seconds, i) => {
-      const said = i < talk.pass || (i === talk.pass && name === "check");
+      const said = i < talk.pass || (i === talk.pass && name !== "speak");
       const node = mark(said ? "instant" : i === talk.pass ? "now" : "todo");
       node.style.flexGrow = seconds;
       return node;
@@ -117,12 +126,12 @@ function drawStrip(name) {
   $("strip").replaceChildren(...cells);
 }
 
-const OPINION_STEPS = ["plan", "speak", "check", "done"];
+const OPINION_STEPS = ["plan", "speak", "review", "check", "done"];
 // Between tasks the sections are one tap away; during one they are in the menu.
 const SECTION_STEPS = ["end", "plan", "done", "tools"];
 function show(name, progress, body, actions) {
   step = name;
-  stopClock();
+  pause();
   hush();
   document.body.dataset.step = name;
   document.body.classList.toggle("talk", body[0]?.classList.contains("band") ?? false);
@@ -159,7 +168,7 @@ function next() {
 const guide = $("guide");
 const menu = $("menu");
 function help() {
-  stopClock();
+  pause();
   hush();
   const first = !round;
   guide.classList.toggle("first", first);
@@ -170,7 +179,7 @@ function help() {
 function openMenu() {
   menu.returnValue = "";
   const running = timed && ["ask", "speak"].includes(step);
-  stopClock();
+  pause();
   hush();
   $("menu-note").hidden = !running;
   $("menu-close").textContent = SECTION_STEPS.includes(step) ? "Close" : "Back to practice";
@@ -328,7 +337,8 @@ function plan() {
         plan();
       }, "link"),
       p("label", "Plan it in a few words, not full sentences"),
-      el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter)))),
+      el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter))),
+      button(key ? "AI feedback is on" : "Turn on AI feedback", openAi, "link")),
   ], [
     ...(own ? [] : [button("Other question", other, "other")]),
     button(timed ? "Speak, 60 seconds" : "Speak", speak, "main"),
@@ -339,16 +349,109 @@ function plan() {
 function speak() {
   talk.view = speak;
   const seconds = PASSES[talk.pass];
+  const phrase = (talk.pass < 2 && talk.better) || talk.fix?.phrase;
   const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
   show("speak", timed ? `${seconds} seconds` : `${talk.pass + 1}/${PASSES.length}`, [
     question(),
-    ...(talk.fix ? [el("div", { className: "tip" }, p("", talk.fix.tip), ...(talk.fix.phrase ? [jaText("p", "phrase", talk.fix.phrase)] : []))] : []),
+    ...(talk.fix ? [el("div", { className: "tip" }, p("", talk.fix.tip), ...(phrase ? [jaText("p", "phrase", phrase)] : []))] : []),
+    ...(key ? [el("p", { id: "mic", className: "label", role: "status" }, "Starting the microphone…")] : []),
     talk.pass < 2
       ? el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, talk.notes[id]))))
       : p("label", "No notes this time."),
-  ], [button("I'm done", check, "main")]);
-  startClock(seconds, check);
+  ], [button("I'm done", said, "main")]);
+  if (key) listen(() => startClock(seconds, said));
+  else startClock(seconds, said);
 }
+
+// The clock waits for the microphone. Without one, the try goes on and you judge it yourself.
+async function listen(ready) {
+  const line = $("mic");
+  const opened = await openMicrophone().catch(() => null);
+  if (!line.isConnected || menu.open || guide.open || document.hidden) { opened?.cancel(); return; }
+  mic = opened;
+  line.textContent = opened ? "Recording for DeepSeek" : "No microphone. You can judge this try yourself.";
+  line.classList.toggle("recording", Boolean(opened));
+  ready();
+}
+
+function said() {
+  if (step !== "speak") return;
+  if (!mic) { check(); return; }
+  const recording = mic.finish();
+  mic = null;
+  talk.heard = { recording };
+  study(talk.heard);
+}
+
+// Transcript first, then one fix. An answer that arrives after you moved on is kept for when you return.
+async function study(heard) {
+  const update = () => { if (talk.heard === heard && step === "review") review(); };
+  const { question } = talk.topic;
+  heard.error = "";
+  talk.view = review;
+  review();
+  try {
+    if (!heard.text) heard.text = await transcribe(key, await heard.recording);
+    update();
+    heard.result = await feedback(key, question, heard.text);
+  } catch (error) {
+    heard.error = error.message;
+    heard.speakAgain = error.speakAgain;
+  }
+  update();
+}
+
+function review() {
+  const { text, result, error } = talk.heard;
+  const last = talk.pass === PASSES.length - 1;
+  const again = timed ? `Say it again, ${PASSES[talk.pass + 1]} seconds` : "Say it again";
+  const transcript = text ? el("p", { className: "heard", lang: "ja" }, text) : "";
+  const own = button(last ? "Last check" : "Choose the fix myself", check, result && !last ? "" : "main");
+  show("review", `${talk.pass + 1}/${PASSES.length} said`, result ? [
+    group(el("h1", {}, result.fix.id === "clear" ? "Your point was clear" : result.fix.tip), p("note", result.why)),
+    ...(result.quote ? [group(p("label", "You said"), el("p", { className: "quote", lang: "ja" }, result.quote))] : []),
+    ...(result.better ? [group(p("label", "Clearer"), answer(result.better, []))] : []),
+    el("details", { className: "transcript" }, el("summary", {}, "All it heard. Check for mistakes"), transcript),
+  ] : [
+    el("h1", {}, error || (text ? "Finding one thing to fix…" : "Writing down what you said…")),
+    ...(text ? [group(p("label", "It heard"), transcript)] : []),
+  ], result ? [
+    own,
+    ...(last ? [] : [button(again, () => { Object.assign(talk, { fix: result.fix, better: result.better }); talk.pass += 1; speak(); }, "main")]),
+  ] : [...(error ? [talk.heard.speakAgain ? button("Speak again", speak) : button("Try again", () => study(talk.heard))] : []), own]);
+  if (result?.better) say(result.better);
+}
+
+const ai = $("ai");
+function openAi() {
+  $("ai-key").value = key;
+  $("ai-status").textContent = "";
+  $("ai-remove").hidden = !key;
+  ai.showModal();
+}
+$("ai-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const typed = $("ai-key").value.trim();
+  if (!typed) { $("ai-status").textContent = "Paste your DeepSeek key first."; return; }
+  $("ai-status").textContent = "Checking the key…";
+  $("ai-save").disabled = true;
+  try {
+    await checkKey(typed);
+    key = typed;
+    save(`${STORE}/deepseek-key`, key);
+    ai.close();
+  } catch (error) {
+    $("ai-status").textContent = `${error.message} Not saved.`;
+  }
+  $("ai-save").disabled = false;
+};
+$("ai-remove").onclick = () => {
+  key = "";
+  try { localStorage.removeItem(`${STORE}/deepseek-key`); } catch { /* storage is off */ }
+  ai.close();
+};
+$("ai-close").onclick = () => ai.close();
+ai.onclose = () => { $("ai-key").value = ""; if (step === "plan") plan(); };
 
 function check() {
   talk.view = check;
@@ -366,7 +469,7 @@ function check() {
   show("check", `${talk.pass + 1}/${PASSES.length} said`, [
     el("h1", {}, "What is the one thing to fix?"),
     p("label", timed ? `Then say it again in ${PASSES[talk.pass + 1]} seconds.` : "Then say it again, shorter."),
-  ], FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.pass += 1; speak(); }, "choice")));
+  ], FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.better = ""; talk.pass += 1; speak(); }, "choice")));
 }
 
 function done() {
@@ -376,7 +479,7 @@ function done() {
     el("h1", {}, talk.clear ? "Your point came first" : "Put your point in the first sentence next time"),
     ...(talk.topic.example ? [group(p("label", "One way to answer. Yours can disagree"), answer(talk.topic.example, []))] : []),
   ], [
-    button("Say it again", () => { Object.assign(talk, { pass: 0, fix: talk.clear ? null : FIXES[0] }); speak(); }),
+    button("Say it again", () => { Object.assign(talk, { pass: 0, better: "", fix: talk.clear ? null : FIXES[0] }); speak(); }),
     button("New question", newTalk, "main"),
   ]);
 }
@@ -424,7 +527,7 @@ $("sound").onclick = () => {
 };
 
 addEventListener("keydown", (event) => {
-  if (guide.open || menu.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (guide.open || menu.open || ai.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
   if (digit) grade(digit);
   else if (event.code === "Space" && !event.target.closest?.("button, summary, input")) {
@@ -435,7 +538,7 @@ addEventListener("keydown", (event) => {
 // Time away from the app is not thinking time: the card starts again.
 document.addEventListener("visibilitychange", () => {
   if (guide.open || menu.open || !["ask", "speak"].includes(step)) return;
-  if (document.hidden) stopClock();
+  if (document.hidden) pause();
   else restart();
 });
 

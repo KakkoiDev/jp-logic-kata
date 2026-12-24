@@ -15,7 +15,11 @@ that the structure comes without thinking.
   Missing a situation brings back both its patterns.
 - **Opinion**: answer a work question, yours or one of 10, in 60, 45, then 30 seconds.
   After each try you pick one thing to fix. The notes are gone for the last one.
-- You grade yourself. No microphone, account or AI. Progress stays in the browser.
+- You grade yourself. Progress stays in the browser.
+- **AI feedback** is optional, on the Opinion page. With your own DeepSeek key, each try is
+  recorded, transcribed and answered with one fix and a clearer sentence. The key is kept in
+  this browser and sent only to DeepSeek, along with your recording and its text. Without a
+  key the microphone is never used.
 
 The timer, furigana and sound can each be switched off.
 
@@ -28,4 +32,4 @@ After changing `cards.js`, rebuild the furigana and line breaks, and check the p
 
     uv run tools/build-furigana.py
 
-`cards.js` and `opinions.js` are the content, `drill.js` the scheduling, `app.js` the screen.
+`cards.js` and `opinions.js` are the content, `drill.js` the scheduling, `ai.js` the calls to DeepSeek, `app.js` the screen.
