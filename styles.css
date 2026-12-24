@@ -15,15 +15,18 @@ body {
   color: var(--ink);
   font: 1rem/1.5 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
 }
-header, nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+header, .tools { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 header { min-height: 3.25rem; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
 button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
-nav { gap: .8rem; }
+.tools { gap: .8rem; }
+nav { display: grid; grid-template-columns: repeat(3, 1fr); }
+nav button { min-height: 2.75rem; padding: 0; color: var(--soft); }
+nav button[aria-current] { color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px var(--ink); }
 #progress { white-space: nowrap; }
-nav button { min-height: 2.75rem; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
-nav .switch { min-height: 2rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
-nav .switch[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.tools button { min-height: 2.75rem; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
+.tools .switch { min-height: 2rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 1rem; text-decoration: none; }
+.tools .switch[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 #clock { height: 4px; background: var(--line); }
 #clock i { display: block; height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }
 main { flex: 1; padding: 1.25rem 0 1.5rem; }
@@ -39,10 +42,18 @@ main { flex: 1; padding: 1.25rem 0 1.5rem; }
 .said::after { content: "」"; }
 rt { font-size: .5em; font-weight: 400; color: var(--soft); user-select: none; }
 :root:not(.furigana) rt { display: none; }
-:root.furigana .facts, :root.furigana .answer, :root.furigana .said { line-height: 2; }
+:root.furigana .facts, :root.furigana .starter, :root.furigana .answer, :root.furigana .said { line-height: 2; }
 .answer { font-size: 1.4rem; line-height: 1.6; }
 .answer b { color: var(--red); white-space: nowrap; }
 .note { margin-top: 1rem; color: var(--soft); }
+.field { display: block; margin-top: 1.25rem; }
+.field input { display: block; width: 100%; min-height: 2.75rem; padding: .4rem .7rem; font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: .6rem; }
+.field input:focus-visible { outline: 3px solid var(--red); outline-offset: 1px; }
+.starter { color: var(--soft); }
+.plan-line { font-size: 1.25rem; }
+.link { min-height: 2.75rem; padding: 0; color: var(--soft); text-decoration: underline; text-underline-offset: .25em; }
+.tip { margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); font-size: 1.25rem; font-weight: 650; }
+.choice { display: block; width: 100%; min-height: 3.25rem; margin-top: .6rem; padding: .5rem 1rem; text-align: left; border: 1px solid var(--line); border-radius: .6rem; }
 footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .6rem; }
 footer button { min-height: 4rem; border: 1px solid var(--line); border-radius: .6rem; font-weight: 600; }
 footer small { display: block; font-weight: 400; color: var(--soft); }

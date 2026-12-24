@@ -40,6 +40,7 @@ export const showFrame = (state, toolId) => !state.tools[toolId]?.said;
 
 export function record(state, item, grade, now) {
   const next = {
+    ...state,
     tools: { ...state.tools },
     cards: { ...state.cards, [item.card]: { grade, at: now } },
     days: { ...state.days, [dayKey(now)]: dayCount(state, now) + 1 },

@@ -3,6 +3,8 @@
 // keywords, so only the structure has to be found. `marker` is what an answer
 // must contain to be using the tool; the tests check it.
 
+import { opinionTexts } from "./opinions.js";
+
 const tool = (kind, id, intent, frame, marker, cards) => ({
   kind, id, intent, frame, marker,
   cards: cards.map(([facts, answer], i) => ({ id: `${id}:${i}`, facts, answer })),
@@ -290,4 +292,5 @@ export const SITUATIONS = [
 export const allTexts = () => [...new Set([
   ...TOOLS.flatMap((t) => [t.frame, ...t.cards.flatMap((c) => [c.facts, c.answer])]),
   ...SITUATIONS.flatMap((s) => [s.said, s.facts, s.answer]),
+  ...opinionTexts(),
 ])];

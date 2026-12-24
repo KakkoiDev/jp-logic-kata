@@ -1,5 +1,7 @@
 # jp-logic-kata
 
+https://kakkoidev.github.io/jp-logic-kata/ (installable, works offline)
+
 Speaking drill for putting an opinion you already have into clear Japanese. You
 see a pattern and a few facts, say the sentence aloud, then compare. The aim is
 that the structure comes without thinking.
@@ -10,6 +12,8 @@ that the structure comes without thinking.
 - **Situations**: a colleague says something and you answer with two patterns,
   which are not named. Each opens once both its patterns have been rated "Got it". 20 seconds.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts.
+- **Opinion**: answer a work question, yours or one of 10, in 60, 45, then 30 seconds.
+  After each try you pick one thing to fix. The notes are gone for the last one.
 - You grade yourself. No microphone, account or AI. Progress stays in the browser.
 
 Keys: Space presses the main button; 1, 2, 3 grade.
@@ -21,4 +25,4 @@ After changing `cards.js`, rebuild the furigana and check the printed readings:
 
     uv run tools/build-furigana.py
 
-`cards.js` is the content, `drill.js` the scheduling, `app.js` the screen.
+`cards.js` and `opinions.js` are the content, `drill.js` the scheduling, `app.js` the screen.

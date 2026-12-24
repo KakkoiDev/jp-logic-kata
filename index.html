@@ -9,23 +9,30 @@
 <meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="logic-kata">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
   <span id="progress" aria-live="polite"></span>
-  <nav>
+  <div class="tools">
     <button id="furigana" class="switch" type="button">Furigana</button>
     <button id="sound" class="switch" type="button">Sound</button>
-    <button id="tools" type="button">Patterns</button>
     <button id="help" type="button">Help</button>
-  </nav>
+  </div>
 </header>
+<nav aria-label="Sections">
+  <button id="cards" type="button">Cards</button>
+  <button id="opinion" type="button">Opinion</button>
+  <button id="tools" type="button">Patterns</button>
+</nav>
 <div id="clock" aria-hidden="true"><i></i></div>
 <main id="main"></main>
 <footer id="actions"></footer>
 <dialog id="guide" aria-labelledby="guide-title">
   <h1 id="guide-title">How to practice</h1>
+  <h2>Cards: one or two sentences</h2>
   <ol>
     <li>You get a pattern and some facts.</li>
     <li>Say one sentence out loud before the red bar runs out.</li>
@@ -34,6 +41,8 @@
   <h2>Example: Not X but Y</h2>
   <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>：DB ✗　キャッシュ ✓</p>
   <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>はDB<b>ではなく</b>、キャッシュです。</p>
+  <h2>Opinion: a full answer</h2>
+  <p>Say the same opinion in 60, 45, then 30 seconds. Fix one thing each time.</p>
   <h2>Signs in the facts</h2>
   <ul>
     <li>✓ yes, ✗ no, ＋ and</li>

@@ -1,4 +1,5 @@
 import { TOOLS } from "./cards.js";
+import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
   buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, withFurigana,
 } from "./drill.js";
@@ -18,6 +19,8 @@ let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
 let furigana = load(`${STORE}/furigana`) === "on";
 let round, index, tally, step, timer;
+let answered = null; // the card on screen has been revealed: { late }
+let talk = null; // the opinion being practised
 let taught = new Set();
 
 function el(tag, props = {}, ...children) {
@@ -50,10 +53,10 @@ function stopClock() {
   clearTimeout(timer);
   bar.getAnimations().forEach((a) => a.cancel());
 }
-function startClock(seconds) {
+function startClock(seconds, onEnd) {
   stopClock();
   bar.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], seconds * 1000);
-  timer = setTimeout(() => reveal(true), seconds * 1000);
+  timer = setTimeout(onEnd, seconds * 1000);
 }
 
 function show(name, progress, body, actions) {
@@ -61,7 +64,11 @@ function show(name, progress, body, actions) {
   stopClock();
   hush();
   $("progress").textContent = progress;
-  $("tools").textContent = name === "tools" ? "Practice" : "Patterns";
+  const tab = name === "tools" ? "tools" : ["plan", "speak", "check", "done"].includes(name) ? "opinion" : "cards";
+  for (const id of ["cards", "opinion", "tools"]) {
+    if (id === tab) $(id).setAttribute("aria-current", "page");
+    else $(id).removeAttribute("aria-current");
+  }
   $("main").replaceChildren(...body);
   $("actions").replaceChildren(...actions);
   scrollTo(0, 0);
@@ -89,8 +96,10 @@ function help() {
 }
 guide.onclose = () => {
   if (!round) startRound();
-  else if (step === "ask") ask();
+  else restartClock();
 };
+// A clock that was stopped starts again from the full time.
+const restartClock = () => { if (step === "ask") ask(); else if (step === "speak") speak(); };
 
 function teach() {
   const [t] = describe(round[index]).tools;
@@ -124,30 +133,37 @@ function promptNodes(item, card) {
 const place = () => `${index + 1}/${round.length}`;
 
 function ask() {
+  answered = null;
   const item = round[index];
   const card = describe(item);
   show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
-  startClock(card.seconds);
+  startClock(card.seconds, () => reveal(true));
 }
 
 function reveal(late) {
   if (step !== "ask") return;
+  answered = { late };
+  showAnswer();
+  say(describe(round[index]).answer);
+}
+
+function showAnswer() {
   const item = round[index];
   const card = describe(item);
   show("reveal", place(), [
     ...promptNodes(item, card),
-    p("label", late ? "Time is up. One good answer" : "One good answer"),
+    p("label", answered.late ? "Time is up. One good answer" : "One good answer"),
     answer(card.answer, card.tools),
     ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : []),
     p("question", "How did your sentence come out?"),
   ], Object.entries(GRADES).map(([g, [label, hint]]) => button([label, el("small", {}, hint)], () => grade(g))));
-  say(card.answer);
 }
 
 function grade(g) {
   if (step !== "reveal") return;
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
+  answered = null;
   tally[g] += 1;
   index += 1;
   next();
@@ -172,7 +188,88 @@ function showTools() {
       el("ul", { lang: "ja" }, ...t.cards.map((c) => jaText("li", "", c.answer))))), []);
 }
 
-$("tools").onclick = () => (step === "tools" ? next() : showTools());
+// --- Opinion: plan it, say it, fix one thing, say it again shorter.
+function newTalk() {
+  const queue = nextTopics(state);
+  talk = { queue, topic: queue[0], notes: {}, pass: 0, fix: null, view: plan };
+  plan();
+}
+const question = () => [p("label", "Answer this"), talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question) : jaText("p", "said", talk.topic.question)];
+
+function plan() {
+  talk.view = plan;
+  const own = talk.topic.id === "own";
+  const field = (id, label, value, oninput, starter) =>
+    el("label", { className: "field" }, label, ...(starter ? [" ", jaText("span", "starter", starter)] : []),
+      el("input", { id, value, lang: "ja", autocomplete: "off", oninput: (e) => oninput(e.target.value) }));
+  show("plan", "", [
+    ...(own ? [field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; })] : question()),
+    button(own ? "Use a ready question" : "Use my own question", () => {
+      talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
+      plan();
+    }, "link"),
+    p("label", "Plan it in a few words, not full sentences"),
+    ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter)),
+  ], [
+    ...(own ? [] : [button("Other question", () => {
+      talk.queue.push(talk.queue.shift());
+      talk.topic = talk.queue[0];
+      talk.notes = {};
+      plan();
+    })]),
+    button("Speak, 60 seconds", speak, "main"),
+  ]);
+}
+
+// Help fades: the plan is there for the first two tries, not for the last.
+function speak() {
+  talk.view = speak;
+  const seconds = PASSES[talk.pass];
+  const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
+  show("speak", `${seconds} seconds`, [
+    ...(talk.fix ? [el("div", { className: "tip" }, talk.fix.tip, ...(talk.fix.phrase ? [jaText("p", "frame", talk.fix.phrase)] : []))] : []),
+    ...question(),
+    ...(talk.pass < 2 ? notes.flatMap(({ id, label }) => [p("label", label), el("p", { className: "plan-line", lang: "ja" }, talk.notes[id])]) : [p("note", "No notes this time.")]),
+  ], [button("I'm done", check, "main")]);
+  startClock(seconds, check);
+}
+
+function check() {
+  talk.view = check;
+  const last = talk.pass === PASSES.length - 1;
+  if (last) {
+    show("check", "Last check", [...question(), p("question", "Would a colleague get your point from your first sentence?")],
+      [["Yes", true], ["Not yet", false]].map(([label, clear]) => button(label, () => {
+        state = recordOpinion(state, talk.topic.id, clear, Date.now());
+        save(STORE, JSON.stringify(state));
+        talk.clear = clear;
+        done();
+      })));
+    return;
+  }
+  show("check", `${talk.pass + 1}/${PASSES.length} said`, [
+    el("h1", { className: "intent" }, "What is the one thing to fix?"),
+    p("note", `Then say it again in ${PASSES[talk.pass + 1]} seconds.`),
+    ...FIXES.map((fix) => button(fix.label, () => { talk.fix = fix; talk.pass += 1; speak(); }, "choice")),
+  ], []);
+}
+
+function done() {
+  talk.view = done;
+  show("done", "", [
+    el("h1", { className: "intent" }, talk.clear ? "Your point came first" : "Put your point in the first sentence next time"),
+    ...question(),
+    ...(talk.topic.example ? [p("label", "One way to answer. Yours can disagree"), answer(talk.topic.example, [])] : []),
+  ], [
+    button("Say it again", () => { Object.assign(talk, { pass: 0, fix: talk.clear ? null : FIXES[0] }); speak(); }),
+    button("New question", newTalk, "main"),
+  ]);
+}
+
+// Each section comes back as it was left.
+$("cards").onclick = () => (answered ? showAnswer() : next());
+$("opinion").onclick = () => (talk ? talk.view() : newTalk());
+$("tools").onclick = showTools;
 $("help").onclick = help;
 
 const showSwitches = () => {
@@ -196,16 +293,16 @@ addEventListener("keydown", (event) => {
   if (guide.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
   if (digit) grade(digit);
-  else if (event.code === "Space" && !event.target.closest?.("button, summary")) {
+  else if (event.code === "Space" && !event.target.closest?.("button, summary, input")) {
     const main = document.querySelector("#actions .main");
     if (main) { event.preventDefault(); main.click(); }
   }
 });
 // Time away from the app is not thinking time: the card starts again.
 document.addEventListener("visibilitychange", () => {
-  if (step !== "ask" || guide.open) return;
+  if (guide.open || !["ask", "speak"].includes(step)) return;
   if (document.hidden) stopClock();
-  else ask();
+  else restartClock();
 });
 
 showSwitches();
