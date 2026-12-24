@@ -61,9 +61,7 @@ function show(name, progress, body, actions) {
   stopClock();
   hush();
   $("progress").textContent = progress;
-  $("tools").textContent = name === "tools" ? "Back" : "Patterns";
-  $("help").textContent = name === "help" ? "Back" : "Help";
-  $("help").hidden = name === "help" && !round;
+  $("tools").textContent = name === "tools" ? "Practice" : "Patterns";
   $("main").replaceChildren(...body);
   $("actions").replaceChildren(...actions);
   scrollTo(0, 0);
@@ -82,20 +80,17 @@ function next() {
   else ask();
 }
 
+// Help lies over the current screen, so closing it returns exactly there.
+const guide = $("guide");
 function help() {
-  const t = TOOLS[0];
-  const example = lessonFor({ tool: t.id });
-  show("help", "", [
-    el("h1", { className: "intent" }, "Put your opinion into a clear Japanese sentence"),
-    p("label", "1. You get a pattern and some facts"),
-    p("sample", t.intent),
-    facts(example.facts),
-    p("label", "2. Say the sentence out loud before the red bar runs out"),
-    p("label", "3. Compare, then rate how fast it came"),
-    answer(example.answer, [t]),
-    p("note", "✓ yes, ✗ no, → led to, ← because, ＋ and, A < B: B is more. New patterns are shown first, with no timer."),
-  ], [button(round ? "Back to practice" : "Start", round ? next : startRound, "main")]);
+  stopClock();
+  hush();
+  guide.showModal();
 }
+guide.onclose = () => {
+  if (!round) startRound();
+  else if (step === "ask") ask();
+};
 
 function teach() {
   const [t] = describe(round[index]).tools;
@@ -177,9 +172,8 @@ function showTools() {
       el("ul", { lang: "ja" }, ...t.cards.map((c) => jaText("li", "", c.answer))))), []);
 }
 
-const back = () => (round ? next() : help());
-$("tools").onclick = () => (step === "tools" ? back() : showTools());
-$("help").onclick = () => (step === "help" ? next() : help());
+$("tools").onclick = () => (step === "tools" ? next() : showTools());
+$("help").onclick = help;
 
 const showSwitches = () => {
   $("sound").setAttribute("aria-pressed", sound);
@@ -199,7 +193,7 @@ $("sound").onclick = () => {
 };
 
 addEventListener("keydown", (event) => {
-  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (guide.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
   if (digit) grade(digit);
   else if (event.code === "Space" && !event.target.closest?.("button, summary")) {
@@ -209,7 +203,7 @@ addEventListener("keydown", (event) => {
 });
 // Time away from the app is not thinking time: the card starts again.
 document.addEventListener("visibilitychange", () => {
-  if (step !== "ask") return;
+  if (step !== "ask" || guide.open) return;
   if (document.hidden) stopClock();
   else ask();
 });

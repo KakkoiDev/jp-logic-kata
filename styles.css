@@ -29,7 +29,6 @@ nav .switch[aria-pressed=true] { background: var(--ink); border-color: var(--ink
 main { flex: 1; padding: 1.25rem 0 1.5rem; }
 .label { margin-top: 1.5rem; color: var(--soft); }
 .label:first-child { margin-top: 0; }
-.sample { font-weight: 650; font-size: 1.25rem; }
 .question { margin-top: 1.75rem; font-weight: 650; }
 [lang=ja] { line-break: strict; word-break: auto-phrase; }
 .intent, .said { font-size: 1.5rem; font-weight: 650; line-height: 1.4; }
@@ -49,6 +48,15 @@ footer button { min-height: 4rem; border: 1px solid var(--line); border-radius: 
 footer small { display: block; font-weight: 400; color: var(--soft); }
 footer .main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .big { font-size: 3rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+dialog { margin: auto; width: min(100% - 2rem, 28rem); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog h1 { font-size: 1.4rem; }
+dialog h2 { margin-top: 1.25rem; font-size: 1rem; font-weight: 400; color: var(--soft); }
+dialog ol, dialog ul { padding-left: 1.25rem; }
+dialog ol { margin-top: .75rem; }
+dialog ul { padding: 0; list-style: none; }
+dialog b { color: var(--red); }
+dialog button { width: 100%; min-height: 3.5rem; margin-top: 1.5rem; border-radius: .6rem; background: var(--ink); color: var(--bg); font-weight: 600; }
 .tool { padding: 1rem 0; border-bottom: 1px solid var(--line); }
 .tool summary { cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; }
 .tool summary [lang=ja] { grid-column: 1 / -1; font-size: 1.1rem; }

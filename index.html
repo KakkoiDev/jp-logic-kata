@@ -24,6 +24,24 @@
 <div id="clock" aria-hidden="true"><i></i></div>
 <main id="main"></main>
 <footer id="actions"></footer>
+<dialog id="guide" aria-labelledby="guide-title">
+  <h1 id="guide-title">How to practice</h1>
+  <ol>
+    <li>You get a pattern and some facts.</li>
+    <li>Say one sentence out loud before the red bar runs out.</li>
+    <li>Compare it with the answer, then rate how fast it came.</li>
+  </ol>
+  <h2>Example: Not X but Y</h2>
+  <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>：DB ✗　キャッシュ ✓</p>
+  <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>はDB<b>ではなく</b>、キャッシュです。</p>
+  <h2>Signs in the facts</h2>
+  <ul>
+    <li>✓ yes, ✗ no, ＋ and</li>
+    <li>→ led to, ← because</li>
+    <li>A &lt; B: B is more</li>
+  </ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>
