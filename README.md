@@ -8,7 +8,7 @@ that the structure comes without thinking.
   signpost words (要点, 結論, 懸念...), each with 5 sets of facts. A new one is shown
   first with no timer, then 10 seconds a card.
 - **Situations**: a colleague says something and you answer with two patterns,
-  which are not named. Each opens once both its patterns have been instant. 20 seconds.
+  which are not named. Each opens once both its patterns have been rated "Got it". 20 seconds.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts.
 - You grade yourself. No microphone, account or AI. Progress stays in the browser.
 

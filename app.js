@@ -1,11 +1,11 @@
 import { TOOLS } from "./cards.js";
 import {
-  allowedGrades, buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame,
+  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
 const GRADES = {
-  instant: ["Instant", "no pause"],
+  instant: ["Got it", "no pause"],
   slow: ["Slow", "had to think"],
   missed: ["Missed", "stuck or wrong"],
 };
@@ -16,7 +16,7 @@ const save = (name, value) => { try { localStorage.setItem(name, value); } catch
 
 let state = parseState(load(STORE));
 let sound = load(`${STORE}/sound`) !== "off";
-let round, index, tally, step, timer, timedOut;
+let round, index, tally, step, timer;
 let taught = new Set();
 
 function el(tag, props = {}, ...children) {
@@ -124,7 +124,6 @@ const place = () => `${index + 1} of ${round.length}`;
 function ask() {
   const item = round[index];
   const card = describe(item);
-  timedOut = false;
   show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
   startClock(card.seconds);
 }
@@ -133,19 +132,18 @@ function reveal(late) {
   if (step !== "ask") return;
   const item = round[index];
   const card = describe(item);
-  timedOut = late;
   show("reveal", place(), [
     ...promptNodes(item, card),
-    p("label", late ? "Time is up. Read it out loud once" : "One good answer"),
+    p("label", late ? "Time is up. One good answer" : "One good answer"),
     answer(card.answer, card.tools),
     ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : []),
     p("question", "How did your sentence come out?"),
-  ], allowedGrades(late).map((g) => button([GRADES[g][0], el("small", {}, GRADES[g][1])], () => grade(g))));
+  ], Object.entries(GRADES).map(([g, [label, hint]]) => button([label, el("small", {}, hint)], () => grade(g))));
   say(card.answer);
 }
 
 function grade(g) {
-  if (step !== "reveal" || !allowedGrades(timedOut).includes(g)) return;
+  if (step !== "reveal") return;
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
   tally[g] += 1;
@@ -156,14 +154,14 @@ function grade(g) {
 function finish() {
   show("end", `${dayCount(state, Date.now())} today`, [
     p("big", `${tally.instant} of ${round.length}`),
-    el("h1", { className: "intent" }, "came out instantly"),
+    el("h1", { className: "intent" }, "said without a pause"),
     p("note", `${tally.slow} slow, ${tally.missed} missed. The next round starts with your weak patterns, on new facts.`),
   ], [button("Next round", startRound, "main")]);
 }
 
 function showTools() {
   const instant = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length;
-  show("tools", `${instant} of ${TOOLS.length} instant`, TOOLS.map((t) =>
+  show("tools", `${instant} of ${TOOLS.length} got it`, TOOLS.map((t) =>
     el("details", { className: "tool" },
       el("summary", {},
         el("span", {}, t.intent),

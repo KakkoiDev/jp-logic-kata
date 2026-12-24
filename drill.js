@@ -35,8 +35,6 @@ const dayKey = (now) => {
 };
 export const dayCount = (state, now) => state.days[dayKey(now)] ?? 0;
 
-export const allowedGrades = (timedOut) => (timedOut ? ["slow", "missed"] : ["instant", "slow", "missed"]);
-
 export const showFrame = (state, toolId) => !state.tools[toolId]?.said;
 
 export function record(state, item, grade, now) {

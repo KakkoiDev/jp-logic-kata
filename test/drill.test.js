@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, allowedGrades, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure } from "../drill.js";
+import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -64,11 +64,6 @@ test("every tool and situation is reached with steady instant answers", () => {
   for (let r = 0; r < 30; r++) state = play(state, buildRound(state), "instant", T0 + r * 100);
   for (const t of TOOLS) assert.ok(state.tools[t.id], t.id);
   for (const s of SITUATIONS) assert.ok(state.cards[s.id], s.id);
-});
-
-test("instant is not offered after the timer ran out", () => {
-  assert.deepEqual(allowedGrades(false), ["instant", "slow", "missed"]);
-  assert.deepEqual(allowedGrades(true), ["slow", "missed"]);
 });
 
 test("the structure is shown until it has been said once", () => {
