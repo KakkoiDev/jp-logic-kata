@@ -3,7 +3,7 @@ import { GROUPS, TOOLS } from "./cards.js";
 import { MAX_SECONDS, checkKey, feedback, isVoice, openMicrophone, transcribe } from "./ai.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
-  buildRound, countKinds, describe, factRows, lessonFor, markStructure, mergeStates, needsLesson, parseRound, parseState, readBackup, record, showFrame, toBackup, usedTools, weakTools, withFurigana,
+  buildRound, countKinds, dayCount, describe, dueAt, factRows, lessonFor, markStructure, mergeStates, needsLesson, parseRound, parseState, readBackup, record, secondsFor, showFrame, toBackup, usedTools, weakTools, withFurigana, withRetry,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -26,7 +26,7 @@ let { round, index, results } = parseRound(load(`${STORE}/round`)) ?? { round: n
 let step, timer, meter;
 let answered = null; // the card on screen has been revealed: { late, hinted }
 let hinted = false; // the pattern of this card was shown on request
-let undoTo = null; // before the last rating: { state, answered }
+let undoTo = null; // before the last rating: { state, answered, round }
 let talk = null; // the opinion being practised
 let listAt = 0; // where the Patterns list was left
 const taught = new Set();
@@ -91,6 +91,9 @@ const said = (text) => {
   node.lastChild.append("」");
   return node;
 };
+// English with some Japanese in it. The Japanese words stay whole.
+const mixed = (className, text) => p(className, ...text.split(/([\u3000-\u30ff\u4e00-\u9fff…]+(?:-[a-z]+)?)/).filter(Boolean).map((s, i) => (/[\u3040-\u30ff\u4e00-\u9fff]/.test(s) ? el("span", { lang: "ja", className: "term" }, s) : s)));
+const usage = (t) => el("div", { className: "group" }, mixed("", t.use), mixed("note", t.form));
 // One line for each sentence.
 const lines = (className, text, tools) =>
   el("div", { className: `lines ${className}`, lang: "ja" }, ...withFurigana(text).split(/(?<=。)\u200b?/).filter(Boolean).map((line) => el("span", {}, ...ruby(line, tools))));
@@ -102,10 +105,10 @@ const gradeCounts = (grades) => counts(["instant", "slow", "missed"].map((g) => 
 const gradeTag = (grade) => [mark(grade), GRADES[grade][0]];
 const hear = (text) => (window.speechSynthesis ? [button([svg("0 0 24 24", '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/>'), "Hear it"], () => say(text, true), "hear")] : []);
 
-const steps = (seconds = 10) => {
+const steps = () => {
   const list = (className, entries) => el("dl", { className: `steps ${className}` }, ...entries.map(([name, text]) => el("div", {}, el("dt", {}, ...[name].flat()), el("dd", {}, text))));
   return [
-    list("", [["See", "A pattern and a few facts"], ["Say", `A sentence aloud, in ${seconds} seconds`], ["Compare", "Your sentence with a good one"], ["Rate", "How it came out"]]),
+    list("", [["See", "A pattern and a few facts"], ["Say", "A sentence aloud, before the time is up"], ["Compare", "Your sentence with a good one"], ["Rate", "How it came out"]]),
     list("ratings", RATINGS.map((g) => [gradeTag(g), GRADES[g][1]])),
   ];
 };
@@ -187,10 +190,12 @@ function start() {
     show("start", { prompt: promptOf("First time here", p("lead", "Say clear Japanese without a pause")), work: steps(), actions: [roundButton()] });
     return;
   }
-  const items = roundOpen() ? round.slice(index) : buildRound(state);
+  const items = roundOpen() ? round.slice(index) : buildRound(state, Date.now());
+  const today = dayCount(state, Date.now());
   const place = (name, note, go) => row("", go, span("", span("name", name), el("small", {}, note)), next());
   const gotIt = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").length;
   show("start", {
+    progress: today ? `${today} ${plural(today)} today` : "",
     prompt: promptOf(roundOpen() ? `Your round, ${items.length} ${plural(items.length)} left` : `Next round, ${items.length} cards`, counts(countKinds(state, items), plural)),
     work: [el("nav", { className: "list places", ariaLabel: "Other sections" },
       place("Opinion", talk && talk.view !== done ? `Continue, ${talk.pass + 1} of ${PASSES.length}` : "One question, answered three times", () => (talk && talk.view !== done ? talk.view() : newTalk())),
@@ -202,7 +207,7 @@ function start() {
 // --- Cards
 function goCards() {
   if (!roundOpen()) {
-    [round, index, results] = [buildRound(state), 0, []];
+    [round, index, results] = [buildRound(state, Date.now()), 0, []];
     undoTo = answered = null;
     hinted = false;
     saveRound();
@@ -219,7 +224,8 @@ function nextCard() {
 
 const cardScreen = (rest) => ({ section: "Cards", progress: `${index + 1} of ${round.length}`, ...rest });
 const cardPrompt = (item, card, ...tag) =>
-  (item.type === "situation" ? promptOf("A colleague asks", said(card.said), ...tag) : promptOf(card.tools[0].intent, cardFacts(card), ...tag));
+  (item.type === "situation" ? promptOf("A colleague asks", said(card.said), ...tag)
+    : item.own ? promptOf(card.tools[0].intent, p("lead", "Say something true about your own work"), ...tag) : promptOf(card.tools[0].intent, cardFacts(card), ...tag));
 const pattern = (t, size = "big") => ja("p", size, t.frame, [t]);
 
 function teach() {
@@ -228,7 +234,7 @@ function teach() {
   const example = lessonFor(item);
   show("teach", cardScreen({
     prompt: promptOf(t.intent, cardFacts({ ...example, tools: [t] }), "New"),
-    work: [pattern(t, "mid"), part(lines("big", example.answer, [t]), ...hear(example.answer), p("", "Say it out loud. Next, you build one from new facts."))],
+    work: [group(pattern(t, "mid"), usage(t)), part(lines("big", example.answer, [t]), ...hear(example.answer), p("", "Say it out loud. Next, you build one from new facts."))],
     actions: [main("I said it", () => { taught.add(t.id); ask(); })],
   }));
   say(example.answer);
@@ -246,9 +252,9 @@ function ask() {
   show("ask", cardScreen({
     prompt: cardPrompt(item, card),
     work: [...(item.type === "situation" ? [points(card.facts)] : []), ...(shown || hinted ? [hintFor(item, card)] : [])],
-    actions: [Object.assign(button("Hint", hint, "hint", "H"), { disabled: shown || hinted }), main("Show answer", () => reveal(false))],
+    actions: [Object.assign(button("Hint", hint, "hint", "H"), { disabled: shown || hinted }), main(item.own ? "Show example" : "Show answer", () => reveal(false))],
   }));
-  startClock(card.seconds, () => reveal(true));
+  startClock(secondsFor(state, item), () => reveal(true));
 }
 
 // The pattern without the answer. The clock goes on.
@@ -265,7 +271,7 @@ function reveal(late) {
   if (step !== "ask") return;
   answered = { late, hinted };
   showAnswer();
-  say(describe(round[index]).answer);
+  if (!round[index].own) say(describe(round[index]).answer);
 }
 
 const rateButtons = (off = false) => RATINGS.map((g, i) =>
@@ -275,12 +281,15 @@ function showAnswer() {
   const item = round[index];
   const card = describe(item);
   const situation = item.type === "situation";
+  const learning = !situation && state.tools[item.tool]?.grade !== "instant";
   const first = situation && !Object.keys(state.cards).some((id) => id.startsWith("s:"));
   const body = [
-    lines("big", card.answer, card.tools),
+    ...(item.own ? [pattern(card.tools[0]), p("note", "One example. Yours is different.")] : []),
+    lines(item.own ? "mid" : "big", card.answer, card.tools),
     ...(situation ? [p("note", card.tools.map((t) => t.intent).join(" + "))] : []),
     ...(first ? [p("", "Another pattern is fine if your point was clear.")] : []),
     ...hear(card.answer),
+    ...(learning ? [mixed("note", card.tools[0].form)] : []),
     ...(answered.late ? [p("note", "The clock timed your tap, not your speech.")] : []),
   ];
   show("reveal", cardScreen({
@@ -294,8 +303,9 @@ function grade(g) {
   if (!settled() || (g === "instant" && step === "reveal" && answered.hinted)) return;
   if (step === "rate") rateOpinion(g);
   if (step !== "reveal") return;
-  undoTo = { state, answered };
+  undoTo = { state, answered, round };
   state = record(state, round[index], g, Date.now());
+  if (g === "missed") round = withRetry(round, index);
   saveState();
   answered = null;
   hinted = false;
@@ -308,7 +318,7 @@ function grade(g) {
 // Back to the card just rated, to rate it again.
 function undo() {
   if (!undoTo || !["ask", "teach", "end"].includes(step)) return;
-  ({ state, answered } = undoTo);
+  ({ state, answered, round } = undoTo);
   undoTo = null;
   hinted = answered.hinted;
   index -= 1;
@@ -326,7 +336,7 @@ function finish(at = 0) {
       const card = describe(item);
       const situation = item.type === "situation";
       return row("graded", () => showResult(i, $("main").scrollTop), mark(results[i]),
-        span("", situation ? ja("span", "name", card.said) : ja("span", "name", card.tools[0].frame), el("small", {}, situation ? "Situation" : card.tools[0].intent)),
+        span("", situation ? ja("span", "name", card.said) : ja("span", "name", card.tools[0].frame), el("small", {}, `${situation ? "Situation" : card.tools[0].intent}${item.own ? ", your own work" : item.again ? ", second try" : ""}`)),
         named(results[i]));
     }))],
     actions: [main("Next round", goCards)],
@@ -340,7 +350,7 @@ function showResult(i, at) {
   const item = round[i];
   const card = describe(item);
   const situation = item.type === "situation";
-  const body = [lines("big", card.answer, card.tools), ...(situation ? [p("note", card.tools.map((t) => t.intent).join(" + "))] : []), ...hear(card.answer)];
+  const body = [lines("big", card.answer, card.tools), ...(situation ? [p("note", card.tools.map((t) => t.intent).join(" + "))] : []), ...hear(card.answer), ...(situation ? [] : [usage(card.tools[0])])];
   show("result", {
     section: "Cards", progress: `Card ${i + 1} of ${round.length}`,
     prompt: cardPrompt(item, card, ...gradeTag(results[i])),
@@ -367,19 +377,27 @@ function showTools() {
   $("main").scrollTop = listAt;
 }
 
+// When a pattern you know comes back.
+const nextReview = (t) => {
+  const r = state.tools[t.id];
+  if (r?.grade !== "instant") return [];
+  const days = Math.round((dueAt(r) - Date.now()) / 86400000);
+  return [p("note", days < 1 ? "Next review: today" : days === 1 ? "Next review: tomorrow" : `Next review: in ${days} days`)];
+};
+
 function showTool(t) {
   const grade = state.tools[t.id]?.grade;
   show("tool", {
     section: "Patterns",
     prompt: promptOf(t.intent, pattern(t), ...(grade ? gradeTag(grade) : ["New"])),
-    work: [el("ul", { className: "sentences" }, ...t.cards.map((c) => ja("li", "", c.answer, [t])))],
+    work: [group(usage(t), ...nextReview(t)), el("ul", { className: "sentences" }, ...t.cards.map((c) => ja("li", "", c.answer, [t])))],
     actions: [button("Back", showTools), roundButton()],
   });
 }
 
 // --- Opinion: plan it, say it, fix one thing, say it again shorter.
 function newTalk() {
-  const queue = nextTopics(state);
+  const queue = nextTopics(state, Date.now());
   talk = { queue, topic: queue[0], own: { id: "own", question: "" }, notes: {}, view: plan };
   again();
 }
@@ -390,6 +408,7 @@ function again() {
 const isOwn = () => talk.topic.id === "own";
 const talkScreen = (rest) => ({ section: "Opinion", progress: `${talk.pass + 1} of ${PASSES.length}`, ...rest });
 const question = (...tag) => (isOwn() ? promptOf("My own question", ja("p", "big", talk.topic.question), ...tag) : promptOf("A colleague asks", said(talk.topic.question), ...tag));
+const LIMITS = { frame: "ただ、代案は" }; // the "But" step, marked like the patterns
 const speakLabel = (pass) => (timed ? `Speak, ${PASSES[pass]} seconds` : pass ? "Speak again" : "Speak");
 
 function plan() {
@@ -601,7 +620,7 @@ function rate() {
   show("rate", talkScreen({
     prompt: question(),
     work: [group(el("h2", {}, "Did your point come first?"), ...advice),
-      ...(example ? [part(p("note", "One good answer. Yours can disagree."), lines("big", example, []), ...hear(example))] : [])],
+      ...(example ? [part(p("note", "One good answer. Yours can disagree."), lines("big", example, [...usedTools(example), LIMITS]), ...hear(example))] : [])],
     actions: rateButtons(),
   }));
 }

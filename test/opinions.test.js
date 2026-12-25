@@ -22,7 +22,7 @@ test("questions not yet answered come first, then the one answered longest ago",
   const [a, b] = TOPICS;
   let state = recordOpinion(emptyState(), a.id, "instant", 1);
   state = recordOpinion(state, b.id, "missed", 2);
-  const order = nextTopics(state).map((t) => t.id);
+  const order = nextTopics(state, 0).map((t) => t.id);
   assert.equal(order[0], TOPICS[2].id);
   assert.deepEqual(order.slice(-2), [a.id, b.id]);
 });
@@ -40,4 +40,12 @@ test("every file the app loads is stored for offline use", () => {
   const files = [...readdirSync(".").filter((f) => /\.(js|css|html|webmanifest|svg|png)$/.test(f) && f !== "sw.js"), ...manifest.icons.map((i) => i.src)];
   for (const f of files) assert.ok(sw.includes(`"${f}"`), f);
   for (const size of ["192x192", "512x512"]) assert.ok(manifest.icons.some((i) => i.sizes === size && i.type === "image/png"), size);
+});
+
+test("a question that went badly comes back first after some days", () => {
+  const day = 86400000;
+  const state = recordOpinion(emptyState(), TOPICS[3].id, "slow", 0);
+  assert.notEqual(nextTopics(state, day)[0].id, TOPICS[3].id);
+  assert.equal(nextTopics(state, 4 * day)[0].id, TOPICS[3].id);
+  assert.equal(nextTopics(recordOpinion(state, TOPICS[3].id, "instant", 1), 9 * day).at(-1).id, TOPICS[3].id);
 });

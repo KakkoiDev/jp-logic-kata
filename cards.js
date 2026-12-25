@@ -6,8 +6,55 @@
 
 import { opinionTexts } from "./opinions.js";
 
+// When to use each tool, and how it joins the words before it.
+const NOTES = {
+  "reason": ["To support your point. The point comes first, then one reason.", "Plain form + からです. After a noun or な-adjective: だからです."],
+  "concede": ["To agree with a part before you disagree.", "Two full sentences. ただ is softer than しかし."],
+  "suggest": ["To propose something gently, as a question.", "Verb without ます + ませんか？ 話します becomes 話しませんか？"],
+  "not-but": ["To correct a wrong idea.", "Noun + ではなく、then the right noun."],
+  "result": ["To go from a fact to its effect.", "そのため starts a new sentence. Before a request, use ですから."],
+  "condition": ["To say what is true, or what you will do, in one case.", "Noun or plain form + なら. No だ before なら."],
+  "example": ["To make a general point easy to picture.", "The point is a full sentence. Then 例えば and one case."],
+  "better": ["To compare two things and choose one.", "The winner is the one before の方が."],
+  "depends": ["When there is no single answer. Name what changes it.", "Noun + によって、then 違います or 変わります."],
+  "possible": ["When you are not sure and want to be careful.", "Plain form + 可能性があります. After a noun: の可能性があります."],
+  "stakes": ["To show the cost of doing nothing. Then suggest something.", "このままだと、then a bad result."],
+  "purpose": ["To say what an action is for.", "Dictionary form + ために. After a noun: のために. With できる or ない, use ように."],
+  "sequence": ["To explain a plan or process in three steps.", "One short sentence for each step."],
+  "ask-answer": ["To get attention before an important reason. Once in a talk is enough.", "Plain form + のでしょうか. After a noun or な-adjective: なのでしょうか."],
+  "not-only": ["To show that something is wider than people think.", "Noun + だけでなく、noun + も. も takes the place of が, を or は."],
+  "restate": ["To say what the facts mean, in simpler words.", "つまり gives the same idea again. For an effect, use そのため."],
+  "evidence": ["To say what the data suggests, without being sure.", "Noun + を見ると、then plain form + ようです. After a noun: のようです."],
+  "objection": ["To answer a doubt before someone says it.", "Plain form + と思うかもしれません. After a noun or な-adjective: だと思う…"],
+  "side": ["To put two sides next to each other without choosing.", "Two full sentences. Both topics take は."],
+  "exception": ["To give a rule, then its limit.", "ただし adds a condition to a rule. For your own doubt, use ただ."],
+  "analogy": ["To explain something technical to someone outside your field.", "Noun + のようなものです. Choose a thing that everyone knows."],
+  "same": ["To say that two things are equal.", "Noun + と同じくらい + adjective."],
+  "requires": ["To say what must be there first.", "Noun or dictionary form + には、then noun + が必要です."],
+  "even-if": ["To say that something does not change your plan or opinion.", "て-form + も. After a noun or な-adjective: でも."],
+  "also": ["To add a second point in the same direction.", "さらに starts a new sentence. It often adds the stronger point."],
+  "not-as": ["To say that one thing is less than another.", "The one before ほど is the stronger one. The end is always negative."],
+  "change": ["To show progress, or a new way of working.", "以前は + past. 今は + present."],
+  "either": ["To limit the choice to two.", "Noun + か + noun + の + どちらか. A verb takes か both times."],
+  "not-all": ["To correct “everything”. A part of it is still true.", "全部 + plain form + わけではありません."],
+  "experience": ["To share something your own work taught you.", "Three sentences: what you did, what happened, what you learned."],
+  "if-had": ["To learn from a mistake. It is about what did not happen.", "て-form + いれば、then the past."],
+  "ketsuron": ["At the start of an answer, before any details.", "Then a full sentence with your decision or opinion."],
+  "youten": ["Before you explain, so people know what to listen for.", "Noun + です. After a verb: ことです."],
+  "kadai": ["For a problem that the team still has to solve.", "Noun + です. After a verb or い-adjective: ことです."],
+  "kenen": ["For a worry about something that has not happened yet.", "Noun + です. After a verb or い-adjective: ことです."],
+  "taisaku": ["After a problem, to say what you do about it.", "Then a full sentence with an action."],
+  "juuyou": ["When there are many points and one decides.", "Noun + です. After a verb: ことです."],
+  "daian": ["When you say no, to offer another way.", "代案として、noun + を提案します."],
+  "zentei": ["Before a discussion, to fix what is already decided.", "Then a full sentence."],
+  "riten": ["To name a good side of a plan. Name a 欠点 too, to be fair.", "Noun + です. After a verb or い-adjective: ことです. After a な-adjective: なことです."],
+  "ketten": ["For a weak side a plan always has. For a worry, use 懸念.", "Noun + です. After a verb or い-adjective: ことです. After a な-adjective: なことです."],
+  "riyuu": ["When you have several reasons, or the reason is the main news.", "Noun + です. After a sentence: からです or ことです."],
+  "gutairei": ["To prove a point with a real case. More formal than 例えば.", "The point first. Then one real case, with a number if you have one."],
+};
+
 const tool = (kind, id, intent, frame, marker, labels, cards) => ({
-  kind, id, intent, frame, marker, labels: labels.split(", "),
+  kind, id, intent, frame, marker, labels: labels.split(", "), use: NOTES[id][0], form: NOTES[id][1],
   cards: cards.map(([facts, answer], i) => ({ id: `${id}:${i}`, facts: facts.split(" | "), answer })),
 });
 const structure = (...args) => tool("structure", ...args);

@@ -6,6 +6,10 @@ export const ROUND_SIZE = 10;
 const MAX_NEW = 4;
 const MAX_WEAK = 6;
 const MAX_SITUATIONS = 3;
+const DAY = 86400000;
+// Days until a pattern comes back, longer each time you still know it.
+const WAIT = [0, 1, 3, 7, 16, 35, 90];
+const EARLY = DAY / 4; // tomorrow morning counts as a day after tonight
 
 const byId = new Map(TOOLS.map((t) => [t.id, t]));
 const RANK = { missed: 0, slow: 1, undefined: 2, instant: 3 };
@@ -17,7 +21,7 @@ const INTRO = [];
 for (let s = 0, p = 0; s < structures.length || p < signposts.length; s += 2, p += 1)
   INTRO.push(...structures.slice(s, s + 2), ...signposts.slice(p, p + 1));
 
-// tools: id -> { grade, at, said, mastered }   cards: id -> { grade, at }
+// tools: id -> { grade, at, said, mastered, level, due }   cards: id -> { grade, at }
 export const emptyState = () => ({ tools: {}, cards: {}, days: {} });
 
 export function parseState(text) {
@@ -73,7 +77,14 @@ export const dayCount = (state, now) => state.days[dayKey(now)] ?? 0;
 
 export const showFrame = (state, toolId) => !state.tools[toolId]?.said;
 
-export function record(state, item, grade, now) {
+// How many times a pattern was still known when it came back. Older saves have no level.
+export const levelOf = (r) => (r?.grade !== "instant" ? 0 : r.level >= 1 ? Math.min(r.level, WAIT.length - 1) : 1);
+export const dueAt = (r) => (r.grade !== "instant" ? r.at : Number.isFinite(r.due) ? r.due : r.at + WAIT[1] * DAY);
+const isDue = (r, now) => dueAt(r) - EARLY <= now;
+
+export function record(state, item, given, now) {
+  // A second try right after the answer does not show that you know it.
+  const grade = item.again && given === "instant" ? "slow" : given;
   const next = {
     ...state,
     tools: { ...state.tools },
@@ -82,9 +93,17 @@ export function record(state, item, grade, now) {
   };
   if (item.type === "tool") {
     const before = state.tools[item.tool];
+    const known = levelOf(before);
+    // Only a review that was due moves a pattern up: practice on the same day does not.
+    const up = grade === "instant" && (!known || isDue(before, now));
+    // A slow answer costs two steps, a miss all of them. They count again after the next "Got it".
+    const kept = known || (before?.level ?? 0);
+    const level = grade === "missed" ? 0 : grade === "slow" ? Math.max(0, kept - 2) : !known ? Math.max(1, kept) : up ? Math.min(known + 1, WAIT.length - 1) : known;
     next.tools[item.tool] = {
       grade,
       at: now,
+      level,
+      due: grade !== "instant" ? now : up ? now + WAIT[level] * DAY : dueAt(before),
       said: Boolean(before?.said) || grade !== "missed",
       mastered: Boolean(before?.mastered) || grade === "instant",
     };
@@ -107,28 +126,52 @@ const byNeed = (records) => (a, b) =>
 export const weakTools = (state) =>
   TOOLS.filter((t) => state.tools[t.id] && state.tools[t.id].grade !== "instant").sort(byNeed(state.tools)).slice(0, MAX_WEAK);
 
-export function buildRound(state) {
+// The same pattern twice in a row needs no thinking.
+const apart = (round) => round.every((item, i) => !i || item.type !== "tool" || item.tool !== round[i - 1].tool);
+
+// Weak patterns first, then reviews that are due, then new ones: fewer while many are weak.
+export function buildRound(state, now) {
   const situations = openSituations(state)
+    .filter((s) => state.cards[s.id]?.grade !== "instant" || state.cards[s.id].at + 3 * DAY <= now)
     .sort(byNeed(state.cards))
     .slice(0, MAX_SITUATIONS)
     .map((s) => ({ type: "situation", card: s.id }));
+  const size = ROUND_SIZE - situations.length;
 
   const weak = weakTools(state);
-  const known = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").sort(byNeed(state.tools));
-  const fresh = INTRO.filter((t) => !state.tools[t.id]).slice(0, MAX_NEW);
-  const pool = [...weak, ...fresh, ...known].slice(0, ROUND_SIZE - situations.length);
+  const known = TOOLS.filter((t) => state.tools[t.id]?.grade === "instant").sort((a, b) => dueAt(state.tools[a.id]) - dueAt(state.tools[b.id]));
+  const due = known.filter((t) => isDue(state.tools[t.id], now));
+  const fresh = INTRO.filter((t) => !state.tools[t.id]).slice(0, Math.min(MAX_NEW, Math.max(1, MAX_WEAK - weak.length)));
+  // A new pattern comes twice in its first round, if there is room.
+  const rest = known.filter((t) => !due.includes(t));
+  const between = rest.slice(0, 2);
+  const pool = [...weak, ...due, ...fresh, ...between, ...(fresh.length + between.length > 1 ? fresh : []), ...rest.slice(2)];
 
   // Go round the pool, each time with the card of that tool seen longest ago.
   const queues = new Map(
     pool.map((t) => [t.id, [...t.cards].sort((a, b) => (state.cards[a.id]?.at ?? 0) - (state.cards[b.id]?.at ?? 0))]),
   );
   const round = [];
-  for (let i = 0; round.length < ROUND_SIZE - situations.length; i++) {
+  for (let i = 0; round.length < size; i++) {
     const t = pool[i % pool.length];
     round.push({ type: "tool", tool: t.id, card: queues.get(t.id).shift().id });
   }
   situations.forEach((s, i) => round.splice(3 + i * 3, 0, s));
+  // The last card has no facts: a pattern you know well, about your own work.
+  for (let i = round.length - 1; i >= 0; i--) {
+    if (round[i].type !== "tool" || levelOf(state.tools[round[i].tool]) < 2) continue;
+    const moved = [...round.slice(0, i), ...round.slice(i + 1), { ...round[i], own: true }];
+    if (apart(moved)) return moved;
+  }
   return round;
+}
+
+// A missed card comes back once, a few cards later.
+export function withRetry(round, index) {
+  const item = round[index];
+  if (item.again) return round;
+  const at = (n) => { const i = Math.min(index + n, round.length); return [...round.slice(0, i), { ...item, again: true }, ...round.slice(i)]; };
+  return [4, 5, 3, 6].map(at).find(apart) ?? at(4);
 }
 
 // What kind of card this is for the learner now, for the counts on the start screen.
@@ -155,10 +198,19 @@ export function parseRound(text) {
 export function describe(item) {
   if (item.type === "situation") {
     const s = SITUATIONS.find((x) => x.id === item.card);
-    return { ...s, seconds: 20, tools: s.tools.map((id) => byId.get(id)) };
+    return { ...s, tools: s.tools.map((id) => byId.get(id)) };
   }
   const t = byId.get(item.tool);
-  return { ...t.cards.find((c) => c.id === item.card), seconds: 10, tools: [t] };
+  return { ...t.cards.find((c) => c.id === item.card), tools: [t] };
+}
+
+// Time to think, less of it for a pattern you know, and time to say the answer.
+const SOUNDS_PER_SECOND = 5;
+export function secondsFor(state, item) {
+  if (item.own) return 20;
+  const said = bare(withFurigana(describe(item).answer)).replace(/\p{Script=Han}+【(.+?)】/gu, "$1").replace(/[、。？]/g, "");
+  const think = item.type === "situation" ? 10 : levelOf(state.tools[item.tool]) >= 2 ? 3 : 5;
+  return think + Math.ceil(said.length / SOUNDS_PER_SECOND);
 }
 
 // The facts of a pattern card with their labels. The labels end together with the facts.
@@ -175,8 +227,8 @@ const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w
 const POLITE = { ない: ["ない", "ありません", "ません"] };
 const forms = (word) => POLITE[word] ?? [word];
 
-// The structures used in free text, such as a sentence from the AI.
-export const usedTools = (text) => TOOLS.filter((t) => t.kind === "structure" && t.marker.test(text) && frameWords(t).every((w) => forms(w).some((f) => text.includes(f))));
+// The tools used in free text, such as an opinion.
+export const usedTools = (text) => TOOLS.filter((t) => t.marker.test(text) && frameWords(t).every((w) => forms(w).some((f) => text.includes(f))));
 
 // "原因【げんいん】はDB" where there are readings, else the text itself.
 export const withFurigana = (text) => FURIGANA[text] ?? text;

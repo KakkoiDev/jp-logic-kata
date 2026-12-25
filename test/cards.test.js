@@ -64,3 +64,7 @@ test("a concrete example always follows the claim it supports", () => {
 test("every pattern is in exactly one group", () => {
   assert.deepEqual(GROUPS.flatMap((g) => g.tools).sort(), TOOLS.map((t) => t.id).sort());
 });
+
+test("every tool says when to use it and how it joins the words before it", () => {
+  for (const t of TOOLS) assert.ok(t.use.length > 15 && t.use.length < 80 && t.form.length > 15 && t.form.length < 110, t.id);
+});

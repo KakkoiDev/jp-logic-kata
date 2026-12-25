@@ -4,6 +4,7 @@ export const PASSES = [60, 45, 30];
 export const PLAN = [
   { id: "point", label: "Point", starter: "私は、…と思います。" },
   { id: "reason", label: "Reason", starter: "理由は、…からです。" },
+  { id: "limit", label: "But", starter: "ただ、…" },
   { id: "next", label: "Next step", starter: "まず、…しませんか？" },
 ];
 
@@ -63,9 +64,12 @@ export const opinionTexts = () => [
   ...PLAN.map((p) => p.starter), ...FIXES.flatMap((f) => f.phrase ?? []), ...TOPICS.flatMap((t) => [t.question, t.example]),
 ];
 
-export const nextTopics = (state) => {
-  const at = (t) => state.opinions?.[t.id]?.at ?? 0;
-  return [...TOPICS].sort((a, b) => at(a) - at(b));
+// A question that went badly comes back after some days, then come the ones never answered.
+const BACK_AFTER = { missed: 1, slow: 4 };
+export const nextTopics = (state, now) => {
+  const last = (t) => state.opinions?.[t.id];
+  const due = (t) => last(t)?.at + BACK_AFTER[last(t)?.grade] * 86400000 <= now;
+  return [...TOPICS].sort((a, b) => due(b) - due(a) || (last(a)?.at ?? 0) - (last(b)?.at ?? 0));
 };
 
 // "Got it" means the point came first.

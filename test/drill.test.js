@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, countKinds, factRows, parseRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, countKinds, dueAt, factRows, levelOf, secondsFor, withRetry, parseRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
 
+const DAY = 86400000;
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
 const master = (ids) => ids.reduce((s, id, i) => record(s, { type: "tool", tool: id, card: `${id}:0` }, "instant", T0 + i), emptyState());
 
 test("a first round has 10 cards on 4 new tools", () => {
-  const round = buildRound(emptyState());
+  const round = buildRound(emptyState(), T0);
   assert.equal(round.length, 10);
   assert.equal(new Set(round.map((i) => i.tool)).size, 4);
   assert.equal(new Set(round.map((i) => i.card)).size, 10);
@@ -17,24 +18,24 @@ test("a first round has 10 cards on 4 new tools", () => {
 test("the same tool never comes twice in a row", () => {
   let state = emptyState();
   for (let r = 0; r < 40; r++) {
-    const round = buildRound(state);
+    const round = buildRound(state, T0 + r * DAY / 3);
     assert.equal(round.length, 10);
     for (let i = 1; i < round.length; i++)
       if (round[i].type === "tool") assert.notEqual(round[i].tool, round[i - 1].tool);
-    state = round.reduce((s, item, i) => record(s, item, ["instant", "slow", "missed"][(r + i) % 3], T0 + r * 100 + i), state);
+    state = round.reduce((s, item, i) => record(s, item, ["instant", "slow", "missed"][(r + i) % 3], T0 + r * DAY / 3 + i), state);
   }
 });
 
 test("a missed tool comes back first, with different facts", () => {
-  const first = buildRound(emptyState())[0];
-  const next = buildRound(record(emptyState(), first, "missed", T0))[0];
+  const first = buildRound(emptyState(), T0)[0];
+  const next = buildRound(record(emptyState(), first, "missed", T0), T0)[0];
   assert.equal(next.tool, first.tool);
   assert.notEqual(next.card, first.card);
 });
 
 test("many misses still leave room for new tools", () => {
   const state = TOOLS.slice(0, 12).reduce((s, t, i) => record(s, { type: "tool", tool: t.id, card: `${t.id}:0` }, "missed", T0 + i), emptyState());
-  assert.ok(buildRound(state).some((i) => !state.tools[i.tool]));
+  assert.ok(buildRound(state, T0).some((i) => !state.tools[i.tool]));
 });
 
 test("a situation opens once both its tools were instant", () => {
@@ -54,14 +55,14 @@ test("a round holds at most 3 situations, a missed one first", () => {
   let state = master(TOOLS.map((t) => t.id));
   const last = SITUATIONS.at(-1);
   state = record(state, { type: "situation", card: last.id }, "missed", T0 + 99);
-  const found = buildRound(state).filter((i) => i.type === "situation");
+  const found = buildRound(state, T0).filter((i) => i.type === "situation");
   assert.equal(found.length, 3);
   assert.equal(found[0].card, last.id);
 });
 
 test("every tool and situation is reached with steady instant answers", () => {
   let state = emptyState();
-  for (let r = 0; r < 30; r++) state = play(state, buildRound(state), "instant", T0 + r * 100);
+  for (let r = 0; r < 30; r++) state = play(state, buildRound(state, T0 + r * 100), "instant", T0 + r * 100);
   for (const t of TOOLS) assert.ok(state.tools[t.id], t.id);
   for (const s of SITUATIONS) assert.ok(state.cards[s.id], s.id);
 });
@@ -74,26 +75,26 @@ test("the structure is shown until it has been said once", () => {
 });
 
 test("the day count adds up and starts again the next day", () => {
-  const state = play(emptyState(), buildRound(emptyState()), "slow");
+  const state = play(emptyState(), buildRound(emptyState(), T0), "slow");
   assert.equal(dayCount(state, T0), 10);
   assert.equal(dayCount(state, T0 + 86400000), 0);
 });
 
 test("saved progress survives a round trip and damage starts afresh", () => {
-  const state = play(emptyState(), buildRound(emptyState()), "slow");
+  const state = play(emptyState(), buildRound(emptyState(), T0), "slow");
   assert.deepEqual(parseState(JSON.stringify(state)), state);
   for (const bad of [null, "", "{", "[]", "null", '{"tools":1}']) assert.deepEqual(parseState(bad), emptyState());
 });
 
 test("a tool never met is taught before it is timed", () => {
-  const item = buildRound(emptyState())[0];
+  const item = buildRound(emptyState(), T0)[0];
   assert.equal(needsLesson(emptyState(), item), true);
   assert.equal(needsLesson(record(emptyState(), item, "missed", T0), item), false);
   assert.equal(needsLesson(emptyState(), { type: "situation", card: SITUATIONS[0].id }), false);
 });
 
 test("the lesson's example is not one of the first round's questions", () => {
-  const round = buildRound(emptyState());
+  const round = buildRound(emptyState(), T0);
   for (const item of round) assert.ok(!round.some((i) => i.card === lessonFor(item).id));
 });
 
@@ -129,7 +130,7 @@ test("missing a situation brings both its patterns back, but keeps it open", () 
   const item = { type: "situation", card: s.id };
   const state = record(master(s.tools), item, "missed", T0 + 9);
   assert.deepEqual(s.tools.map((id) => state.tools[id].grade), ["slow", "slow"]);
-  assert.deepEqual(new Set(buildRound(state).filter((i) => i.type === "tool").slice(0, 2).map((i) => i.tool)), new Set(s.tools));
+  assert.deepEqual(new Set(buildRound(state, T0).filter((i) => i.type === "tool").slice(0, 2).map((i) => i.tool)), new Set(s.tools));
   assert.ok(openSituations(state).includes(s));
   assert.deepEqual(record(master(s.tools), item, "slow", T0 + 9).tools, master(s.tools).tools);
 });
@@ -146,7 +147,7 @@ test("weak patterns are listed in the order the next round uses, without the kno
   state = record(state, { type: "tool", tool: "same", card: "same:0" }, "slow", T0 + 10);
   state = record(state, { type: "tool", tool: "not-as", card: "not-as:0" }, "missed", T0 + 11);
   assert.deepEqual(weakTools(state).map((t) => t.id), ["not-as", "same"]);
-  assert.deepEqual(buildRound(state).slice(0, 2).map((i) => i.tool), ["not-as", "same"]);
+  assert.deepEqual(buildRound(state, T0).slice(0, 2).map((i) => i.tool), ["not-as", "same"]);
   assert.deepEqual(weakTools(emptyState()), []);
 });
 
@@ -168,7 +169,7 @@ test("not as ... as is marked in polite speech too", () => {
 });
 
 test("a progress file gives the same progress back, and loading it twice adds nothing", () => {
-  const state = { ...play(emptyState(), buildRound(emptyState()), "slow"), opinions: { daily: { clear: true, at: T0 } } };
+  const state = { ...play(emptyState(), buildRound(emptyState(), T0), "slow"), opinions: { daily: { clear: true, at: T0 } } };
   const saved = readBackup(toBackup(state, T0));
   assert.deepEqual(saved, state);
   assert.deepEqual(mergeStates(emptyState(), saved), state);
@@ -180,7 +181,7 @@ test("merging keeps the later rating and what was reached on either device", () 
   const phone = record(emptyState(), item, "instant", T0);
   const laptop = record(emptyState(), item, "missed", T0 + 5);
   for (const merged of [mergeStates(phone, laptop), mergeStates(laptop, phone)])
-    assert.deepEqual(merged.tools.reason, { grade: "missed", at: T0 + 5, said: true, mastered: true });
+    assert.deepEqual(merged.tools.reason, { grade: "missed", at: T0 + 5, level: 0, due: T0 + 5, said: true, mastered: true });
 });
 
 test("a file that is not a progress file is refused, and unusable parts are dropped", () => {
@@ -190,7 +191,7 @@ test("a file that is not a progress file is refused, and unusable parts are drop
 });
 
 test("a round that was left is kept, unless it is over or its cards are gone", () => {
-  const round = buildRound(emptyState());
+  const round = buildRound(emptyState(), T0);
   const kept = { round, index: 3, results: ["instant", "slow", "missed"] };
   assert.deepEqual(parseRound(JSON.stringify(kept)), kept);
   for (const bad of [null, "", "{}", JSON.stringify({ ...kept, index: 10, results: Array(10).fill("slow") }), JSON.stringify({ ...kept, index: 2 }), JSON.stringify({ ...kept, results: ["x", "slow", "slow"] }),
@@ -198,10 +199,10 @@ test("a round that was left is kept, unless it is over or its cards are gone", (
 });
 
 test("the start screen counts every card of a round once", () => {
-  assert.deepEqual(countKinds(emptyState(), buildRound(emptyState())), [["New", 10]]);
+  assert.deepEqual(countKinds(emptyState(), buildRound(emptyState(), T0)), [["New", 10]]);
   let state = master(TOOLS.slice(0, 41).map((t) => t.id));
   state = record(state, { type: "tool", tool: "reason", card: "reason:1" }, "slow", T0 + 99);
-  const kinds = countKinds(state, buildRound(state));
+  const kinds = countKinds(state, buildRound(state, T0));
   assert.deepEqual(kinds.map(([k]) => k), ["Weak", "New", "Review", "Situations"]);
   assert.equal(kinds.reduce((sum, [, n]) => sum + n, 0), 10);
 });
@@ -210,4 +211,73 @@ test("labels end together with the facts, so a card without a topic has no About
   const change = TOOLS.find((t) => t.id === "change");
   assert.deepEqual(factRows(change, change.cards[0].facts), [["Before", "手動"], ["Now", "自動"]]);
   assert.deepEqual(factRows(change, change.cards[1].facts).map(([l]) => l), ["About", "Before", "Now"]);
+});
+
+const reason = { type: "tool", tool: "reason", card: "reason:0" };
+
+test("a pattern you still know waits longer each time, and practice on the same day changes nothing", () => {
+  let now = T0;
+  let state = record(emptyState(), reason, "instant", now);
+  for (const days of [1, 3, 7, 16, 35, 90, 90]) {
+    assert.equal(Math.round((dueAt(state.tools.reason) - now) / DAY), days);
+    const again = record(state, { ...reason, card: "reason:1" }, "instant", now + 1000);
+    assert.equal(dueAt(again.tools.reason), dueAt(state.tools.reason));
+    now = dueAt(state.tools.reason);
+    state = record(again, reason, "instant", now);
+  }
+});
+
+test("a slow answer costs two steps, a miss all of them", () => {
+  const at = (level) => ({ ...emptyState(), tools: { reason: { grade: "instant", at: T0, level, due: T0, mastered: true } } });
+  const back = (level, grade) => levelOf(record(record(at(level), reason, grade, T0), reason, "instant", T0 + 9).tools.reason);
+  assert.deepEqual([back(5, "slow"), back(1, "slow"), back(5, "missed")], [3, 1, 1]);
+});
+
+test("progress saved before there were review dates is due after a day", () => {
+  const old = { ...emptyState(), tools: { reason: { grade: "instant", at: T0, said: true, mastered: true } } };
+  assert.equal(levelOf(old.tools.reason), 1);
+  assert.equal(dueAt(old.tools.reason), T0 + DAY);
+  assert.equal(levelOf(record(old, reason, "instant", T0 + 2 * DAY).tools.reason), 2);
+});
+
+test("reviews that are due come before new patterns", () => {
+  const state = master(TOOLS.slice(0, 12).map((t) => t.id));
+  const later = buildRound(state, T0 + 2 * DAY).filter((i) => i.type === "tool");
+  assert.ok(later.every((i) => state.tools[i.tool]));
+  assert.ok(buildRound(state, T0).some((i) => i.type === "tool" && !state.tools[i.tool]));
+});
+
+test("few new patterns arrive while many are weak", () => {
+  const state = TOOLS.slice(0, 5).reduce((s, t, i) => record(s, { type: "tool", tool: t.id, card: `${t.id}:0` }, "slow", T0 + i), emptyState());
+  assert.equal(new Set(buildRound(state, T0).filter((i) => !state.tools[i.tool]).map((i) => i.tool)).size, 1);
+});
+
+test("a missed card comes back once, later in the round, and then is slow at best", () => {
+  const round = buildRound(emptyState(), T0);
+  const longer = withRetry(round, 2);
+  const at = longer.findIndex((i) => i.again);
+  assert.equal(longer.length, 11);
+  assert.ok(at >= 5 && at <= 8);
+  assert.equal(longer[at].card, round[2].card);
+  assert.equal(withRetry(longer, at), longer);
+  assert.equal(withRetry(round, 9).length, 11);
+  assert.equal(record(emptyState(), longer[at], "instant", T0).tools[longer[at].tool].grade, "slow");
+});
+
+test("a round ends with your own sentence once a pattern is known for more than a day", () => {
+  assert.ok(!buildRound(master(["reason", "concede"]), T0).some((i) => i.own));
+  const state = master(TOOLS.map((t) => t.id));
+  for (const r of Object.values(state.tools)) r.level = 2;
+  const round = buildRound(state, T0);
+  assert.equal(round.length, 10);
+  assert.deepEqual(round.map((i) => Boolean(i.own)), [...Array(9).fill(false), true]);
+});
+
+test("the clock leaves time to say the answer, and less time to think when you know the pattern", () => {
+  for (const t of TOOLS) for (const c of t.cards) {
+    const s = secondsFor(emptyState(), { type: "tool", tool: t.id, card: c.id });
+    assert.ok(s >= 7 && s <= 20, `${c.id}: ${s}`);
+  }
+  const known = { ...emptyState(), tools: { reason: { grade: "instant", at: T0, level: 2, due: T0 } } };
+  assert.equal(secondsFor(emptyState(), reason) - secondsFor(known, reason), 2);
 });
