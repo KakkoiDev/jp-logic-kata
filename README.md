@@ -15,7 +15,8 @@ that the structure comes without thinking.
   Missing a situation brings back both its patterns.
 - **Opinion**: answer a work question, yours or one of 20, in 60, 45, then 30 seconds.
   After each try you pick one thing to fix. The notes are gone for the last one.
-- You grade yourself. Progress stays in the browser.
+- You grade yourself. A hint shows the pattern without the answer, and the last rating can be undone.
+- Progress stays in the browser. The menu saves it to a file, and loads one: the two are merged.
 - **AI feedback** is optional, on the Opinion page. With your own DeepSeek key, each try is
   recorded, transcribed and answered with one fix and a clearer sentence. The key is kept in
   this browser and sent only to DeepSeek, along with your recording and its text. Without a
@@ -23,7 +24,7 @@ that the structure comes without thinking.
 
 The timer, furigana and sound can each be switched off.
 
-Keys: Space presses the main button; 1, 2, 3 grade.
+Keys: Space presses the main button; H shows a hint; 1, 2, 3 grade; U undoes the last rating.
 
     npm start   # http://127.0.0.1:4847
     npm test

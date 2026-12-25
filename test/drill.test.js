@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, usedTools, weakTools, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -165,4 +165,26 @@ test("not as ... as is marked in polite speech too", () => {
   assert.deepEqual(marked("今回は前回ほどかかりません。"), ["ほど", "ません"]);
   assert.deepEqual(usedTools("今回は前回ほど難しくありません。").map((t) => t.id), ["not-as"]);
   assert.deepEqual(usedTools("先ほどのエラーは、まだ直っていません。"), []);
+});
+
+test("a progress file gives the same progress back, and loading it twice adds nothing", () => {
+  const state = { ...play(emptyState(), buildRound(emptyState()), "slow"), opinions: { daily: { clear: true, at: T0 } } };
+  const saved = readBackup(toBackup(state, T0));
+  assert.deepEqual(saved, state);
+  assert.deepEqual(mergeStates(emptyState(), saved), state);
+  assert.deepEqual(mergeStates(state, saved), state);
+});
+
+test("merging keeps the later rating and what was reached on either device", () => {
+  const item = { type: "tool", tool: "reason", card: "reason:0" };
+  const phone = record(emptyState(), item, "instant", T0);
+  const laptop = record(emptyState(), item, "missed", T0 + 5);
+  for (const merged of [mergeStates(phone, laptop), mergeStates(laptop, phone)])
+    assert.deepEqual(merged.tools.reason, { grade: "missed", at: T0 + 5, said: true, mastered: true });
+});
+
+test("a file that is not a progress file is refused, and unusable parts are dropped", () => {
+  for (const bad of ["", "{", "null", "[]", '{"tools":{}}', '{"app":"jp-logic-kata"}']) assert.equal(readBackup(bad), null);
+  const odd = JSON.stringify({ app: "jp-logic-kata", state: { tools: { nope: { grade: "slow", at: 1 }, reason: { grade: "x", at: 1 }, concede: null }, cards: { "reason:0": { grade: "slow" } }, days: { "2026-1-1": "9" } } });
+  assert.deepEqual(readBackup(odd), { tools: {}, cards: {}, days: {}, opinions: {} });
 });

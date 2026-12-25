@@ -22,6 +22,7 @@
   </nav>
   <div id="strip" aria-hidden="true"></div>
   <span id="progress" aria-live="polite"></span>
+  <button id="undo" type="button" aria-label="Undo last rating" hidden>Undo</button>
   <button id="menu-open" type="button" aria-haspopup="dialog">Menu</button>
 </header>
 <main id="main" tabindex="-1"></main>
@@ -42,6 +43,9 @@
     <button id="sound" class="switch" type="button"><span>Sound<small>Hear the answer</small></span></button>
     <button id="timer" class="switch" type="button"><span>Timer<small>10 seconds, or 20 for a situation</small></span></button>
     <button id="menu-ai" type="button"><span>AI feedback</span><span id="menu-ai-state" class="go"></span></button>
+    <div class="file"><span>Progress<small id="file-status" role="status">A file to keep or move</small></span>
+      <button id="file-save" type="button" class="link">Save</button><button id="file-load" type="button" class="link">Load</button>
+      <input id="file" type="file" accept=".json,application/json" aria-label="Progress file" hidden></div>
     <button id="help" type="button">How to practice</button>
   </div>
   <form method="dialog"><button id="menu-close" class="main"></button></form>

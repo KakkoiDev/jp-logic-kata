@@ -2,7 +2,7 @@ import { GROUPS, TOOLS } from "./cards.js";
 import { MAX_SECONDS, checkKey, feedback, isVoice, openMicrophone, transcribe } from "./ai.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
-  buildRound, dayCount, describe, lessonFor, markStructure, needsLesson, parseState, record, showFrame, usedTools, weakTools, withFurigana,
+  buildRound, dayCount, describe, lessonFor, markStructure, mergeStates, needsLesson, parseState, readBackup, record, showFrame, toBackup, usedTools, weakTools, withFurigana,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -24,7 +24,9 @@ let key = load(`${STORE}/deepseek-key`) ?? "";
 let mic = null; // the recording in progress
 let attempt = null; // the wait for a microphone
 let round, index, results, step, timer, meter;
-let answered = null; // the card on screen has been revealed: { late }
+let answered = null; // the card on screen has been revealed: { late, hinted }
+let hinted = false; // the pattern was shown on request
+let last = null; // before the last rating: { state, answered }
 let talk = null; // the opinion being practised
 let taught = new Set();
 
@@ -79,11 +81,15 @@ const answer = (text, tools) => jaLines(`answer${text.length > 30 ? " long" : ""
 const button = (label, onclick, className = "") => el("button", { type: "button", onclick, className }, ...[label].flat());
 
 const hush = () => window.speechSynthesis?.cancel();
-function say(text) {
-  if (!sound || !window.speechSynthesis) return;
+function say(text, asked = false) {
+  if (!(sound || asked) || !window.speechSynthesis) return;
   hush();
   speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: "ja-JP" }));
 }
+
+// A label with a button that plays the sentence, also when sound is off.
+const heading = (label, text) => el("div", { className: "head" }, p("label", label),
+  ...(window.speechSynthesis ? [button(sound ? "Hear it again" : "Hear it", () => say(text, true), "link hear")] : []));
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const bar = document.querySelector("#clock i");
@@ -157,6 +163,7 @@ function show(name, progress, body, actions) {
   document.body.toggleAttribute("data-hint", name !== "plan");
   document.body.classList.toggle("sections", SECTION_STEPS.includes(name));
   $("progress").textContent = progress;
+  $("undo").hidden = !last || !["ask", "teach"].includes(name);
   drawStrip(name);
   const tab = name === "tools" ? "tools" : OPINION_STEPS.includes(name) ? "opinion" : "cards";
   for (const node of document.querySelectorAll("[data-go]")) {
@@ -174,6 +181,7 @@ function startRound() {
   round = buildRound(state);
   index = 0;
   results = [];
+  last = null;
   next();
 }
 
@@ -197,6 +205,7 @@ function help() {
 }
 function openMenu() {
   menu.returnValue = "";
+  $("file-status").textContent = "A file to keep or move";
   const running = timed && ["ask", "speak"].includes(step);
   $("menu-note").replaceChildren(...(mic ? [
     p("question", "The microphone is off and this recording is deleted."),
@@ -210,7 +219,12 @@ function openMenu() {
   menu.showModal();
 }
 guide.onclose = () => (round ? restart() : startRound());
-menu.onclose = () => restart();
+menu.onclose = () => {
+  if (loaded && step === "tools") showTools();
+  else if (loaded && ["ask", "teach"].includes(step) && !results.length) startRound();
+  else restart();
+  loaded = false;
+};
 // A clock that was stopped starts again from the full time.
 const restart = () => { if (!menu.open && !guide.open && !ai.open) ({ ask, speak, plan, check })[step]?.(); };
 
@@ -220,7 +234,7 @@ function teach() {
   show("teach", place(), [
     pattern("New pattern, no timer", t, true),
     group(p("label", "With these facts"), facts(example.facts)),
-    group(p("label", "You say"), answer(example.answer, [t]), p("note", "Read it out loud. Next, you build one yourself from new facts.")),
+    group(heading("You say", example.answer), answer(example.answer, [t]), p("note", "Read it out loud. Next, you build one yourself from new facts.")),
   ], [button("I said it, try one", () => { taught.add(t.id); ask(); }, "main")]);
   say(example.answer);
 }
@@ -246,15 +260,32 @@ const place = () => `${index + 1}/${round.length}`;
 
 function ask() {
   answered = null;
+  hinted = false;
   const item = round[index];
   const card = describe(item);
-  show("ask", place(), promptNodes(item, card), [button("Show answer", () => reveal(false), "main")]);
+  show("ask", place(), promptNodes(item, card), [
+    ...(item.type === "situation" || !showFrame(state, item.tool) ? [button("Hint", hint, "hint")] : []),
+    button("Show answer", () => reveal(false), "main"),
+  ]);
   startClock(card.seconds, () => reveal(true));
+}
+
+// The pattern without the answer. The clock goes on. The button keeps its place,
+// so a second tap does not land on "Show answer".
+function hint() {
+  const node = document.querySelector("#actions .hint");
+  if (step !== "ask" || !node || hinted) return;
+  hinted = true;
+  node.disabled = true;
+  const { tools } = describe(round[index]);
+  if (round[index].type === "tool") document.querySelector(".pattern").append(frame(tools[0]));
+  else $("main").append(group(p("label", "Use these two patterns"), ...tools.map(frame)));
+  $("main").focus({ preventScroll: true });
 }
 
 function reveal(late) {
   if (step !== "ask") return;
-  answered = { late };
+  answered = { late, hinted };
   const from = document.querySelector(".facts").getBoundingClientRect();
   const size = parseFloat(getComputedStyle(document.querySelector(".facts")).fontSize);
   showAnswer();
@@ -272,9 +303,10 @@ function showAnswer() {
   show("reveal", place(), [
     ...promptNodes(item, card),
     el("div", { className: "group result" },
-      p("label", answered.late ? "Time is up. One good answer" : "One good answer"),
+      heading(answered.late ? "Time is up. One good answer" : "One good answer", card.answer),
       answer(card.answer, card.tools),
       ...(answered.late ? [p("note", "The clock timed your tap, not your speech. Rate what you said.")] : []),
+      ...(answered.hinted ? [p("note", "You used the hint, so this is Slow at best.")] : []),
       ...(item.type === "situation" ? [p("note", `Patterns: ${card.tools.map((t) => t.intent).join(" + ")}`)] : [])),
   ], [
     p("question", "How did your sentence come out?"),
@@ -285,6 +317,7 @@ function showAnswer() {
 function grade(g) {
   if (step !== "reveal" || !settled()) return;
   const from = document.querySelector(`.rate .${g}`).getBoundingClientRect();
+  last = { state, answered };
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
   answered = null;
@@ -294,15 +327,35 @@ function grade(g) {
   glide($("strip").children[index - 1], from, 200);
 }
 
+// Back to the card just rated, to rate it again.
+function undo() {
+  if (!last || !["ask", "teach", "end"].includes(step)) return;
+  ({ state, answered } = last);
+  last = null;
+  save(STORE, JSON.stringify(state));
+  index -= 1;
+  results.pop();
+  showAnswer();
+}
+
+// One line of the results. It opens to show the card and its answer again.
+function result(item, i) {
+  const card = describe(item);
+  const situation = item.type === "situation";
+  return el("li", {}, el("details", {},
+    el("summary", {}, mark(results[i], 5), el("span", {}, situation ? "Situation" : card.tools[0].intent), el("small", {}, GRADES[results[i]][0])),
+    el("div", { className: "group" },
+      ...(situation ? [jaText("p", "said", card.said)] : []), facts(card.facts),
+      heading("One good answer", card.answer), answer(card.answer, card.tools))));
+}
+
 function finish() {
   const count = (g) => results.filter((r) => r === g).length;
   const weak = weakTools(state).length;
   show("end", "", [
     group(p("big", `${count("instant")} of ${round.length}`), el("h1", {}, "said without a pause")),
-    el("ol", { className: "results" }, ...round.map((item, i) => el("li", {},
-      mark(results[i], 5),
-      el("span", {}, item.type === "situation" ? "Situation" : describe(item).tools[0].intent),
-      el("small", {}, GRADES[results[i]][0])))),
+    el("ol", { className: "results" }, ...round.map(result)),
+    ...(last ? [button("Undo last rating", undo, "link undo")] : []),
     p("note", weak
       ? "The next round starts with your weak patterns, on new facts."
       : "The next round adds new patterns or new facts."),
@@ -606,6 +659,7 @@ function check() {
   if (last) {
     show("check", "Last check", [question(), el("h1", {}, "Would a colleague get your point from your first sentence?")],
       [["Yes", true], ["Not yet", false]].map(([label, clear]) => button(label, () => {
+        last = null; // an undo would drop this answer
         state = recordOpinion(state, talk.topic.id, clear, Date.now());
         save(STORE, JSON.stringify(state));
         talk.clear = clear;
@@ -656,6 +710,33 @@ const showSwitches = () => {
   $("furigana").setAttribute("aria-pressed", furigana);
   document.documentElement.classList.toggle("furigana", furigana);
 };
+let loaded = false; // a progress file was read while the menu was open
+$("file-save").onclick = async () => {
+  const name = `jp-logic-kata-${new Date().toLocaleDateString("sv")}.json`;
+  const file = new File([toBackup(state, Date.now())], name, { type: "application/json" });
+  // A phone's share sheet can save it; elsewhere it is a download.
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (error) { if (error.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(file);
+  el("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $("file-status").textContent = `Saved as ${name}`;
+};
+$("file-load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const [file] = $("file").files;
+  $("file").value = ""; // the same file can be chosen again
+  const saved = file && readBackup(await file.text().catch(() => ""));
+  if (!file) return;
+  if (!saved) { $("file-status").textContent = "This is not a progress file. Nothing changed."; return; }
+  state = mergeStates(state, saved);
+  save(STORE, JSON.stringify(state));
+  last = null;
+  loaded = true;
+  $("file-status").textContent = `Added. ${Object.keys(state.tools).length} of ${TOOLS.length} patterns practiced.`;
+};
+$("undo").onclick = undo;
 $("furigana").onclick = () => {
   furigana = !furigana;
   save(`${STORE}/furigana`, furigana ? "on" : "off");
@@ -677,6 +758,8 @@ addEventListener("keydown", (event) => {
   if (guide.open || menu.open || ai.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const digit = { 1: "instant", 2: "slow", 3: "missed" }[/^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1]];
   if (digit) grade(digit);
+  else if (event.code === "KeyH") hint();
+  else if (event.code === "KeyU") undo();
   else if (event.code === "Space" && !event.target.closest?.("button, summary, input")) {
     const main = document.querySelector("#actions .main");
     if (main) { event.preventDefault(); main.click(); }
@@ -690,7 +773,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Another tab saved: go on from its progress, so that this one does not write over it.
-addEventListener("storage", (event) => { if (event.key === STORE) state = parseState(event.newValue); });
+addEventListener("storage", (event) => { if (event.key === STORE) { state = parseState(event.newValue); last = null; $("undo").hidden = true; } });
 
 showSwitches();
 if (Object.keys({ ...state.cards, ...state.opinions }).length) startRound();

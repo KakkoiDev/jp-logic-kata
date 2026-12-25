@@ -30,6 +30,41 @@ export function parseState(text) {
   }
 }
 
+// A file of the progress, to keep or to move to another device.
+export const toBackup = (state, now) => JSON.stringify({ app: "jp-logic-kata", saved: new Date(now).toISOString(), state }, null, 1);
+
+const only = (records, ok) => Object.fromEntries(Object.entries(records ?? {}).filter(([id, r]) => ok(r, id)));
+const rated = (r) => ["missed", "slow", "instant"].includes(r?.grade) && Number.isFinite(r.at);
+
+// The progress in such a file, without anything unusable, or null if it is not one.
+export function readBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data?.app !== "jp-logic-kata" || !data.state || typeof data.state !== "object") return null;
+  const { tools, cards, days, opinions } = data.state;
+  return {
+    tools: only(tools, (r, id) => byId.has(id) && rated(r)),
+    cards: only(cards, rated),
+    days: only(days, (n) => Number.isInteger(n) && n > 0),
+    opinions: only(opinions, (r) => Number.isFinite(r?.at)),
+  };
+}
+
+// The later rating wins, and nothing reached on either side is lost.
+export function mergeStates(a, b) {
+  const later = (x = {}, y = {}) => {
+    const out = { ...x };
+    for (const [id, r] of Object.entries(y)) if (!(out[id]?.at >= r.at)) out[id] = r;
+    return out;
+  };
+  const tools = later(a.tools, b.tools);
+  for (const id of Object.keys(tools))
+    tools[id] = { ...tools[id], said: Boolean(a.tools[id]?.said || b.tools[id]?.said), mastered: Boolean(a.tools[id]?.mastered || b.tools[id]?.mastered) };
+  const days = { ...a.days };
+  for (const [day, n] of Object.entries(b.days)) days[day] = Math.max(days[day] ?? 0, n);
+  return { ...a, tools, cards: later(a.cards, b.cards), days, opinions: later(a.opinions, b.opinions) };
+}
+
 const dayKey = (now) => {
   const d = new Date(now);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
