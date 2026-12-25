@@ -26,7 +26,7 @@ let attempt = null; // the wait for a microphone
 let round, index, results, step, timer, meter;
 let answered = null; // the card on screen has been revealed: { late, hinted }
 let hinted = false; // the pattern was shown on request
-let last = null; // before the last rating: { state, answered }
+let undoTo = null; // before the last rating: { state, answered }
 let talk = null; // the opinion being practised
 let taught = new Set();
 
@@ -163,7 +163,7 @@ function show(name, progress, body, actions) {
   document.body.toggleAttribute("data-hint", name !== "plan");
   document.body.classList.toggle("sections", SECTION_STEPS.includes(name));
   $("progress").textContent = progress;
-  $("undo").hidden = !last || !["ask", "teach"].includes(name);
+  $("undo").hidden = !undoTo || !["ask", "teach"].includes(name);
   drawStrip(name);
   const tab = name === "tools" ? "tools" : OPINION_STEPS.includes(name) ? "opinion" : "cards";
   for (const node of document.querySelectorAll("[data-go]")) {
@@ -181,7 +181,7 @@ function startRound() {
   round = buildRound(state);
   index = 0;
   results = [];
-  last = null;
+  undoTo = null;
   next();
 }
 
@@ -317,7 +317,7 @@ function showAnswer() {
 function grade(g) {
   if (step !== "reveal" || !settled()) return;
   const from = document.querySelector(`.rate .${g}`).getBoundingClientRect();
-  last = { state, answered };
+  undoTo = { state, answered };
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
   answered = null;
@@ -329,9 +329,9 @@ function grade(g) {
 
 // Back to the card just rated, to rate it again.
 function undo() {
-  if (!last || !["ask", "teach", "end"].includes(step)) return;
-  ({ state, answered } = last);
-  last = null;
+  if (!undoTo || !["ask", "teach", "end"].includes(step)) return;
+  ({ state, answered } = undoTo);
+  undoTo = null;
   save(STORE, JSON.stringify(state));
   index -= 1;
   results.pop();
@@ -355,7 +355,7 @@ function finish() {
   show("end", "", [
     group(p("big", `${count("instant")} of ${round.length}`), el("h1", {}, "said without a pause")),
     el("ol", { className: "results" }, ...round.map(result)),
-    ...(last ? [button("Undo last rating", undo, "link undo")] : []),
+    ...(undoTo ? [button("Undo last rating", undo, "link undo")] : []),
     p("note", weak
       ? "The next round starts with your weak patterns, on new facts."
       : "The next round adds new patterns or new facts."),
@@ -659,7 +659,7 @@ function check() {
   if (last) {
     show("check", "Last check", [question(), el("h1", {}, "Would a colleague get your point from your first sentence?")],
       [["Yes", true], ["Not yet", false]].map(([label, clear]) => button(label, () => {
-        last = null; // an undo would drop this answer
+        undoTo = null; // an undo would drop this answer
         state = recordOpinion(state, talk.topic.id, clear, Date.now());
         save(STORE, JSON.stringify(state));
         talk.clear = clear;
@@ -732,7 +732,7 @@ $("file").onchange = async () => {
   if (!saved) { $("file-status").textContent = "This is not a progress file. Nothing changed."; return; }
   state = mergeStates(state, saved);
   save(STORE, JSON.stringify(state));
-  last = null;
+  undoTo = null;
   loaded = true;
   $("file-status").textContent = `Added. ${Object.keys(state.tools).length} of ${TOOLS.length} patterns practiced.`;
 };
@@ -773,7 +773,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Another tab saved: go on from its progress, so that this one does not write over it.
-addEventListener("storage", (event) => { if (event.key === STORE) { state = parseState(event.newValue); last = null; $("undo").hidden = true; } });
+addEventListener("storage", (event) => { if (event.key === STORE) { state = parseState(event.newValue); undoTo = null; $("undo").hidden = true; } });
 
 showSwitches();
 if (Object.keys({ ...state.cards, ...state.opinions }).length) startRound();
