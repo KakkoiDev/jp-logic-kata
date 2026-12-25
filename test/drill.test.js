@@ -157,3 +157,12 @@ test("in free text, a pattern is marked only when all its words are there", () =
   assert.deepEqual(ids("とても良い案だと思います。"), []);
   assert.deepEqual(ids("原因はDBではなく、キャッシュです。"), ["not-but"]);
 });
+
+test("not as ... as is marked in polite speech too", () => {
+  const notAs = TOOLS.find((t) => t.id === "not-as");
+  const marked = (text) => markStructure(text, [notAs]).filter((g) => g.mark).map((g) => plain([g]));
+  assert.deepEqual(marked("今回は前回ほど難しくありません。"), ["ほど", "ありません"]);
+  assert.deepEqual(marked("今回は前回ほどかかりません。"), ["ほど", "ません"]);
+  assert.deepEqual(usedTools("今回は前回ほど難しくありません。").map((t) => t.id), ["not-as"]);
+  assert.deepEqual(usedTools("先ほどのエラーは、まだ直っていません。"), []);
+});

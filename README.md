@@ -7,13 +7,13 @@ see a pattern and a few facts, say the sentence aloud, then compare. The aim is
 that the structure comes without thinking.
 
 - **Patterns**: 24 structures (not X but Y, yes but, reason, experience...) and 10
-  signpost words (要点, 結論, 懸念...), each with 5 sets of facts. A new one is shown
+  signpost words (要点, 結論, 懸念...), each with 10 sets of facts. A new one is shown
   first with no timer, then 10 seconds a card.
 - **Situations**: a colleague says something and you answer with two patterns,
   which are not named. Each opens once both its patterns have been rated "Got it". 20 seconds.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts.
   Missing a situation brings back both its patterns.
-- **Opinion**: answer a work question, yours or one of 10, in 60, 45, then 30 seconds.
+- **Opinion**: answer a work question, yours or one of 20, in 60, 45, then 30 seconds.
   After each try you pick one thing to fix. The notes are gone for the last one.
 - You grade yourself. Progress stays in the browser.
 - **AI feedback** is optional, on the Opinion page. With your own DeepSeek key, each try is

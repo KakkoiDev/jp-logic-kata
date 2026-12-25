@@ -4,10 +4,10 @@ import { GROUPS, TOOLS, SITUATIONS } from "../cards.js";
 
 const byId = new Map(TOOLS.map((t) => [t.id, t]));
 
-test("24 structures and 10 signposts, 5 cards each", () => {
+test("24 structures and 10 signposts, 10 cards each", () => {
   assert.equal(TOOLS.filter((t) => t.kind === "structure").length, 24);
   assert.equal(TOOLS.filter((t) => t.kind === "signpost").length, 10);
-  for (const t of TOOLS) assert.equal(t.cards.length, 5, t.id);
+  for (const t of TOOLS) assert.equal(t.cards.length, 10, t.id);
 });
 
 test("ids and answers are unique", () => {
@@ -35,7 +35,7 @@ test("every tool is needed by at least one situation", () => {
   assert.deepEqual(TOOLS.map((t) => t.id).filter((id) => !used.has(id)), []);
 });
 
-test("28 situations", () => assert.equal(SITUATIONS.length, 28));
+test("56 situations", () => assert.equal(SITUATIONS.length, 56));
 
 test("a concrete example always follows the claim it supports", () => {
   for (const { answer } of [...TOOLS.flatMap((t) => t.cards), ...SITUATIONS]) assert.doesNotMatch(answer, /^具体例を挙げると/, answer);

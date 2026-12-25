@@ -87,18 +87,35 @@ main { flex: 1; display: flex; flex-direction: column; gap: 1.75rem; padding: 1.
 .band .label { color: var(--talk-soft); }
 .band + * { margin-top: 1rem; }
 .said { font-size: 1.375rem; font-weight: 700; line-height: 1.45; }
-.said::before { content: "「"; }
-.said::after { content: "」"; }
+/* Inside the first and last phrase, so a bracket is never alone on a line. */
+.said > :first-child::before { content: "「"; }
+.said > :last-child::after { content: "」"; }
 
 /* While you speak: only the facts are large */
 [data-step=ask] .facts { font-size: clamp(1.5rem, calc(98cqi / var(--n)), 2.125rem); font-weight: 600; }
 [data-step=ask]:not(.talk) .group:last-child { margin: auto 0; padding-bottom: 1.5rem; }
 [data-step=ask] .band { padding: 2.75rem var(--pad) 3rem; }
-[data-step=ask] .said { font-size: 2rem; }
+[data-step=ask] .band { container-type: inline-size; }
+[data-step=ask] .said { font-size: clamp(1.25rem, calc(98cqi / var(--n)), 2rem); }
 [data-step=ask].talk .facts { font-size: clamp(1.25rem, calc(98cqi / var(--n)), 1.625rem); }
 [data-step=teach] .facts { font-size: 1.375rem; }
 [data-step=teach] .answer:not(.long) { font-size: 2rem; }
 [data-step=reveal].talk { & main { gap: 1.375rem; } & .facts { font-size: 1.1875rem; } & .answer { font-size: 1.5rem; } & .longest { font-size: 1.3125rem; } }
+
+/* A short phone, or one with browser bars: the ratings stay in view. */
+@media (max-width: 40rem) and (max-height: 44rem) {
+  [data-step=reveal].talk {
+    & main { gap: .875rem; padding-bottom: .75rem; }
+    & .band { padding: .25rem var(--pad) .75rem; }
+    & .band .label, & .rate small { display: none; }
+    & .said { font-size: 1.1875rem; }
+    & .answer { font-size: 1.3125rem; line-height: 1.4; }
+    & .longest { font-size: 1.1875rem; }
+    & .answer .line + .line { margin-top: 0; }
+    & #actions .rate { min-height: 3.25rem; padding: .625rem; }
+    & footer { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  }
+}
 
 footer { padding: 0 var(--pad) max(1.5rem, env(safe-area-inset-bottom)); }
 #clock { display: flex; align-items: center; gap: .75rem; margin-bottom: .875rem; }

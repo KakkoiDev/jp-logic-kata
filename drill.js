@@ -112,9 +112,12 @@ export const lessonFor = (item) => byId.get(item.tool).cards.at(-1);
 
 // The words of a frame that are not placeholders: Xではなく、Y -> ではなく
 const frameWords = (t) => t.frame.split(/[XYZ…、。（）]+/).filter((w) => w.length > 1);
+// ない is said ありません (or ません) in polite speech: 難しくありません, かかりません.
+const POLITE = { ない: ["ない", "ありません", "ません"] };
+const forms = (word) => POLITE[word] ?? [word];
 
 // The structures used in free text, such as a sentence from the AI.
-export const usedTools = (text) => TOOLS.filter((t) => t.kind === "structure" && t.marker.test(text) && frameWords(t).every((w) => text.includes(w)));
+export const usedTools = (text) => TOOLS.filter((t) => t.kind === "structure" && t.marker.test(text) && frameWords(t).every((w) => forms(w).some((f) => text.includes(f))));
 
 // "原因【げんいん】はDB" where there are readings, else the text itself.
 export const withFurigana = (text) => FURIGANA[text] ?? text;
@@ -126,7 +129,7 @@ const bare = (text) => text.replace(/[\u200b\u2060]/g, "");
 // part with a reading is a kanji word, and is never cut.
 export function markStructure(text, tools = []) {
   const parts = [...text.matchAll(/(\p{Script=Han}+)【(.+?)】|./gu)].map(([all, base, reading]) => (base ? { text: base, reading } : { text: all }));
-  const words = tools.flatMap(frameWords).sort((a, b) => b.length - a.length);
+  const words = tools.flatMap(frameWords).flatMap(forms).sort((a, b) => b.length - a.length);
   const marked = new Set();
   if (words.length)
     for (const m of bare(parts.map((p) => p.text).join("")).matchAll(new RegExp(words.join("|"), "g")))

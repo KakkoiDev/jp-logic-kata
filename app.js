@@ -59,6 +59,12 @@ const ruby = (text, tools, cut = (t) => [t]) => {
   return out;
 };
 const jaText = (tag, className, text) => el(tag, { className, lang: "ja" }, ...ruby(withFurigana(text)));
+// What someone says. --n: its widest phrase with both brackets, in full-width characters.
+const saidText = (text) => {
+  const node = jaText("p", "said", text);
+  node.style.setProperty("--n", Math.max(...[...node.children].map((phrase) => [...phrase.querySelectorAll("rt")].reduce((n, rt) => n - rt.textContent.length, phrase.textContent.length))) + 2);
+  return node;
+};
 const frame = (t) => el("p", { className: "frame", lang: "ja" }, ...ruby(withFurigana(t.frame), [t], slots));
 const jaLines = (className, text, split, tools) =>
   el("p", { className, lang: "ja" }, ...withFurigana(text).split(split).filter(Boolean).map((line) => el("span", { className: "line" }, ...ruby(line.replace(/(?<=[→←<=＋]) /g, "\u00a0"), tools))));
@@ -116,6 +122,13 @@ function glide(node, from, duration) {
   node.animate([{ transformOrigin: "0 0", transform: at }, { transformOrigin: "0 0", transform: "none" }], { duration, easing: "ease-out" });
 }
 
+// New buttons appear where the last one was, so a double tap, or a tap just as
+// the time runs out, must not rate a card or pick a fix.
+const TAP_GUARD = 400; // ms
+let shownAt = 0;
+const settled = () => performance.now() - shownAt >= TAP_GUARD;
+$("actions").addEventListener("click", (event) => { if (!settled()) event.stopPropagation(); }, true);
+
 // The line at the top: this round's ratings, or the three tries of an opinion.
 function drawStrip(name) {
   const cells = ["speak", "check", "review"].includes(name)
@@ -134,6 +147,7 @@ const OPINION_STEPS = ["plan", "speak", "review", "check", "done"];
 const SECTION_STEPS = ["end", "plan", "done", "tools"];
 function show(name, progress, body, actions) {
   step = name;
+  shownAt = performance.now();
   pause();
   hush();
   document.body.dataset.step = name;
@@ -219,7 +233,7 @@ const band = (label, said, ...more) => el("section", { className: "band" }, p("l
 
 function promptNodes(item, card) {
   if (item.type === "situation")
-    return [band("A colleague says", jaText("p", "said", card.said)), group(p("label", "Answer out loud with these facts"), facts(card.facts))];
+    return [band("A colleague says", saidText(card.said)), group(p("label", "Answer out loud with these facts"), facts(card.facts))];
   const [t] = card.tools;
   const missed = state.tools[t.id]?.grade === "missed";
   return [
@@ -269,7 +283,7 @@ function showAnswer() {
 }
 
 function grade(g) {
-  if (step !== "reveal") return;
+  if (step !== "reveal" || !settled()) return;
   const from = document.querySelector(`.rate .${g}`).getBoundingClientRect();
   state = record(state, round[index], g, Date.now());
   save(STORE, JSON.stringify(state));
@@ -282,7 +296,7 @@ function grade(g) {
 
 function finish() {
   const count = (g) => results.filter((r) => r === g).length;
-  const weak = count("slow") + count("missed");
+  const weak = weakTools(state).length;
   show("end", "", [
     group(p("big", `${count("instant")} of ${round.length}`), el("h1", {}, "said without a pause")),
     el("ol", { className: "results" }, ...round.map((item, i) => el("li", {},
@@ -290,7 +304,7 @@ function finish() {
       el("span", {}, item.type === "situation" ? "Situation" : describe(item).tools[0].intent),
       el("small", {}, GRADES[results[i]][0])))),
     p("note", weak
-      ? `${count("slow")} slow, ${count("missed")} missed. The next round starts with your weak patterns, on new facts.`
+      ? "The next round starts with your weak patterns, on new facts."
       : "The next round adds new patterns or new facts."),
   ], [p("today", `${dayCount(state, Date.now())} today`), button("Next round", startRound, "main")]);
 }
@@ -335,36 +349,36 @@ const voiceLine = (html, className = "") => el("div", { className: `voice ${clas
 // --- Opinion: plan it, say it, fix one thing, say it again shorter.
 function newTalk() {
   const queue = nextTopics(state);
-  talk = { queue, topic: queue[0], notes: {}, pass: 0, fix: null, view: plan };
+  talk = { queue, topic: queue[0], own: { id: "own", question: "" }, notes: {}, pass: 0, fix: null, view: plan };
   plan();
 }
-const question = (...more) => band("Answer this", talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, talk.topic.question || "…") : jaText("p", "said", talk.topic.question), ...more);
+const question = (...more) => band("Answer this", talk.topic.id === "own" ? el("p", { className: "said", lang: "ja" }, el("span", {}, talk.topic.question)) : saidText(talk.topic.question), ...more);
 
 function plan() {
   talk.view = plan;
   const own = talk.topic.id === "own";
+  const notes = talk.notes[talk.topic.id] ??= {}; // each question keeps its own plan
   const field = (id, label, value, oninput, starter) =>
     el("label", { className: "field" }, el("span", {}, label, ...(starter ? [" ", jaText("span", "starter", starter)] : [])),
       el("input", { id, value, lang: "ja", autocomplete: "off", oninput: (e) => oninput(e.target.value) }));
   const other = () => {
     talk.queue.push(talk.queue.shift());
     talk.topic = talk.queue[0];
-    talk.notes = {};
     plan();
   };
   const swap = button(own ? "Use a ready question" : "Use my own question", () => {
-    talk.topic = own ? talk.queue[0] : { id: "own", question: "" };
+    talk.topic = own ? talk.queue[0] : talk.own;
     plan();
   }, "link");
   show("plan", "", [
     own ? band("Answer this", field("own-question", "Your question", talk.topic.question, (v) => { talk.topic.question = v; }), swap) : question(swap),
     el("div", { className: "group plan" },
       p("label", "Plan it in a few words, not full sentences"),
-      el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, talk.notes[id] ?? "", (v) => { talk.notes[id] = v; }, starter))),
+      el("div", { className: "sheet" }, ...PLAN.map(({ id, label, starter }) => field(`plan-${id}`, label, notes[id] ?? "", (v) => { notes[id] = v; }, starter))),
       button([micIcon(), el("span", {}, "AI feedback", el("small", {}, key ? "DeepSeek listens to each try" : "One fix after each try")), el("span", { className: "go" }, key ? "On" : "Set up")], openAi, `ai-row${key ? " on" : ""}`)),
   ], [
     ...(own ? [] : [button("Other question", other, "other")]),
-    button(timed ? "Speak, 60 seconds" : "Speak", speak, "main"),
+    button(timed ? "Speak, 60 seconds" : "Speak", () => (talk.topic.question.trim() ? speak() : $("own-question").focus()), "main"),
   ]);
 }
 
@@ -374,14 +388,15 @@ function speak() {
   const seconds = PASSES[talk.pass];
   const last = talk.pass === PASSES.length - 1;
   const better = last ? "" : talk.better;
-  const notes = PLAN.filter(({ id }) => talk.notes[id]?.trim());
+  const plans = talk.notes[talk.topic.id] ?? {};
+  const notes = PLAN.filter(({ id }) => plans[id]?.trim());
   show("speak", timed ? `${seconds} seconds` : `${talk.pass + 1}/${PASSES.length}`, [
     question(),
     ...(talk.fix ? [el("div", { className: "tip" }, el("h1", {}, talk.fix.tip),
       ...(better ? [answer(better, usedTools(better))] : talk.fix.phrase && !(key && last) ? [jaText("p", "phrase", talk.fix.phrase)] : []))] : []),
     last
       ? p("label", "No notes this time.")
-      : el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, talk.notes[id])))),
+      : el("dl", {}, ...notes.map(({ id, label }) => el("div", {}, el("dt", {}, label), el("dd", { lang: "ja" }, plans[id])))),
   ], [button("I'm done", said, "main")]);
   if (key) listen(seconds, last);
   else startClock(seconds, said);
@@ -660,7 +675,7 @@ $("sound").onclick = () => {
 
 addEventListener("keydown", (event) => {
   if (guide.open || menu.open || ai.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-  const digit = { Digit1: "instant", Digit2: "slow", Digit3: "missed" }[event.code];
+  const digit = { 1: "instant", 2: "slow", 3: "missed" }[/^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1]];
   if (digit) grade(digit);
   else if (event.code === "Space" && !event.target.closest?.("button, summary, input")) {
     const main = document.querySelector("#actions .main");
@@ -673,6 +688,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
   else restart();
 });
+
+// Another tab saved: go on from its progress, so that this one does not write over it.
+addEventListener("storage", (event) => { if (event.key === STORE) state = parseState(event.newValue); });
 
 showSwitches();
 if (Object.keys({ ...state.cards, ...state.opinions }).length) startRound();
