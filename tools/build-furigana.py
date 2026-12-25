@@ -39,7 +39,7 @@ def phrase_starts(text):
         surface, pos, sub = word.surface, word.feature[0], word.feature[1]
         at = text.index(surface, at)
         leans = (
-            pos in ("助詞", "助動詞") or (sub == "非自立" and surface not in ("いい", "よい")) or sub in ("接尾", "句点", "読点", "括弧閉")
+            pos in ("助詞", "助動詞") or (sub == "非自立" and surface not in ("いい", "よい", "もの")) or sub in ("接尾", "句点", "読点", "括弧閉")
             or surface == "なし" or surface in "：？。、」）…" or (pos == "動詞" and word.feature[6] in ("する", "できる") and last and last[0] == "名詞" and last[1] != "副詞可能")
             or (last and (last[0] in ("接頭詞", "連体詞") or last[1] == "括弧開"))
             or (last and pos == "名詞" and last[0] == "名詞" and last[1] not in ("副詞可能",))
