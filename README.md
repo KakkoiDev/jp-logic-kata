@@ -17,7 +17,6 @@ that the structure comes without thinking.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts, then reviews
   that are due, then new patterns: fewer while many are weak. A missed card comes back once in the
   same round. A pattern you know comes back after 1, 3, 7, 16, 35, then 90 days.
- 
   Missing a situation brings back both its patterns. A round you leave is kept.
 - **Opinion**: answer a work question, yours or one of 20, in 60, 45, then 30 seconds.
   After each try you pick one thing to fix. The notes are gone for the last one. Then you compare
