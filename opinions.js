@@ -2,8 +2,8 @@
 export const PASSES = [60, 45, 30];
 
 export const PLAN = [
-  { id: "point", label: "Your point", starter: "私は、…と思います。" },
-  { id: "reason", label: "One reason", starter: "理由は、…からです。" },
+  { id: "point", label: "Point", starter: "私は、…と思います。" },
+  { id: "reason", label: "Reason", starter: "理由は、…からです。" },
   { id: "next", label: "Next step", starter: "まず、…しませんか？" },
 ];
 
@@ -11,7 +11,7 @@ export const FIXES = [
   { id: "late", label: "My point came late", tip: "Start with your point.", phrase: "結論から言うと、…" },
   { id: "long", label: "My sentences were too long", tip: "One idea, then stop. Start a new sentence.", phrase: "…です。ただ、…" },
   { id: "reason", label: "My reason was unclear", tip: "Give one reason, in one sentence.", phrase: "理由は、…からです。" },
-  { id: "next", label: "I didn't say what to do next", tip: "End with one next step.", phrase: "まず、…しませんか？" },
+  { id: "next", label: "I didn’t say what to do next", tip: "End with one next step.", phrase: "まず、…しませんか？" },
   { id: "clear", label: "Nothing, it was clear", tip: "Same message, fewer words." },
 ];
 
@@ -68,4 +68,5 @@ export const nextTopics = (state) => {
   return [...TOPICS].sort((a, b) => at(a) - at(b));
 };
 
-export const recordOpinion = (state, id, clear, now) => ({ ...state, opinions: { ...state.opinions, [id]: { clear, at: now } } });
+// "Got it" means the point came first.
+export const recordOpinion = (state, id, grade, now) => ({ ...state, opinions: { ...state.opinions, [id]: { grade, clear: grade === "instant", at: now } } });

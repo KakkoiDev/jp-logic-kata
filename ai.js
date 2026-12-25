@@ -11,10 +11,10 @@ const PROBLEMS = {
   balance: ["Your DeepSeek balance is empty", "Go on without AI now, and add money later."],
   busy: ["DeepSeek is busy", "Wait a moment, then send this try again."],
   slow: ["DeepSeek took too long to answer", "Send this try again, or go on without AI."],
-  offline: ["You are offline", "You can practice without AI, or send this try when you are back online."],
+  offline: ["You are offline", "Everything except AI still works."],
   unreachable: ["DeepSeek could not be reached", "Check your connection, then send this try again."],
   failed: ["DeepSeek had a problem", "It is not your key or your connection. Send this try again."],
-  broken: ["The advice came back broken", "DeepSeek heard you, but its answer could not be read. Ask for it again."],
+  broken: ["The advice could not be read", "DeepSeek heard you, but its answer came back broken."],
   nothing: ["Nothing was heard", "Hold the phone closer, or check that the right microphone is in use."],
 };
 const problem = (kind) => Object.assign(new Error(PROBLEMS[kind][0]), { kind, hint: PROBLEMS[kind][1] });
@@ -61,7 +61,7 @@ export function parseFeedback(content, heard) {
   const fix = FIXES.find((f) => f.id === data?.fix);
   const text = (name) => (typeof data?.[name] === "string" ? data[name].trim() : "");
   const better = fix?.id === "clear" ? "" : text("better");
-  if (!fix || !text("why") || (fix.id !== "clear" && !better)) throw problem("broken");
+  if (!fix || (fix.id !== "clear" && (!text("why") || !better))) throw problem("broken");
   return { fix, why: text("why"), quote: better && heard.includes(text("quote")) ? text("quote") : "", better };
 }
 

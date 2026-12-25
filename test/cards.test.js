@@ -35,6 +35,26 @@ test("every tool is needed by at least one situation", () => {
   assert.deepEqual(TOOLS.map((t) => t.id).filter((id) => !used.has(id)), []);
 });
 
+test("a pattern card has a word for every fact, and at most three facts", () => {
+  for (const t of TOOLS) for (const c of t.cards) {
+    const spare = t.labels.length - c.facts.length;
+    assert.ok(c.facts.length <= 3 && (spare === 0 || spare === 1), c.id);
+    if (spare) assert.match(t.labels[0], /^(About|Which|Say)$/, c.id);
+  }
+});
+
+test("facts are words, not signs", () => {
+  for (const { facts, answer } of [...TOOLS.flatMap((t) => t.cards), ...SITUATIONS]) for (const f of facts) assert.doesNotMatch(f, /[✓✗→←＝＋<=|]|^$/, answer);
+});
+
+test("the facts of a situation never contain the words of its two patterns", () => {
+  for (const s of SITUATIONS) {
+    assert.ok(s.facts.length >= 2 && s.facts.length <= 4, s.id);
+    for (const word of s.tools.flatMap((id) => byId.get(id).frame.split(/[XYZ…、。（）？]+/)).filter((w) => w.length > 1))
+      assert.ok(!s.facts.some((f) => f.includes(word)), `${s.id}: ${word}`);
+  }
+});
+
 test("74 situations", () => assert.equal(SITUATIONS.length, 74));
 
 test("a concrete example always follows the claim it supports", () => {

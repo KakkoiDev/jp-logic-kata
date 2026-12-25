@@ -131,6 +131,27 @@ export function buildRound(state) {
   return round;
 }
 
+// What kind of card this is for the learner now, for the counts on the start screen.
+const kindOf = (state, item) => {
+  if (item.type === "situation") return "Situations";
+  const grade = state.tools[item.tool]?.grade;
+  return !grade ? "New" : grade === "instant" ? "Review" : "Weak";
+};
+export const countKinds = (state, items) =>
+  ["Weak", "New", "Review", "Situations"].map((kind) => [kind, items.filter((i) => kindOf(state, i) === kind).length]).filter(([, n]) => n);
+
+// A round that was left, or null if it is over or no longer fits the cards.
+export function parseRound(text) {
+  try {
+    const { round, index, results } = JSON.parse(text);
+    const exists = (i) => (i.type === "situation" ? SITUATIONS.some((s) => s.id === i.card) : byId.get(i.tool)?.cards.some((c) => c.id === i.card));
+    const ok = round.length && round.every(exists) && index >= 0 && index < round.length && results.length === index && results.every((g) => g in RANK);
+    return ok ? { round, index, results } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function describe(item) {
   if (item.type === "situation") {
     const s = SITUATIONS.find((x) => x.id === item.card);
@@ -139,6 +160,9 @@ export function describe(item) {
   const t = byId.get(item.tool);
   return { ...t.cards.find((c) => c.id === item.card), seconds: 10, tools: [t] };
 }
+
+// The facts of a pattern card with their labels. The labels end together with the facts.
+export const factRows = (tool, facts) => facts.map((text, i) => [tool.labels[tool.labels.length - facts.length + i], text]);
 
 export const needsLesson = (state, item) => item.type === "tool" && !state.tools[item.tool];
 

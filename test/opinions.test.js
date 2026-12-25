@@ -20,8 +20,8 @@ test("every fix says what to do", () => { for (const f of FIXES) assert.ok(f.lab
 
 test("questions not yet answered come first, then the one answered longest ago", () => {
   const [a, b] = TOPICS;
-  let state = recordOpinion(emptyState(), a.id, true, 1);
-  state = recordOpinion(state, b.id, false, 2);
+  let state = recordOpinion(emptyState(), a.id, "instant", 1);
+  state = recordOpinion(state, b.id, "missed", 2);
   const order = nextTopics(state).map((t) => t.id);
   assert.equal(order[0], TOPICS[2].id);
   assert.deepEqual(order.slice(-2), [a.id, b.id]);
@@ -29,9 +29,9 @@ test("questions not yet answered come first, then the one answered longest ago",
 
 test("rating a card keeps opinion results, and older saves still load", () => {
   const old = JSON.stringify({ tools: {}, cards: {}, days: {} });
-  const state = recordOpinion(parseState(old), TOPICS[0].id, true, 1);
+  const state = recordOpinion(parseState(old), TOPICS[0].id, "instant", 1);
   const after = record(state, buildRound(state)[0], "instant", 2);
-  assert.deepEqual(after.opinions, { [TOPICS[0].id]: { clear: true, at: 1 } });
+  assert.deepEqual(after.opinions, { [TOPICS[0].id]: { grade: "instant", clear: true, at: 1 } });
 });
 
 test("every file the app loads is stored for offline use", () => {

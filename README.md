@@ -10,21 +10,27 @@ that the structure comes without thinking.
   signpost words (要点, 結論, 懸念...), each with 10 sets of facts. A new one is shown
   first with no timer, then 10 seconds a card.
 - **Situations**: a colleague says something and you answer with two patterns,
-  which are not named. Each opens once both its patterns have been rated "Got it". 20 seconds.
+  which are not named. Another pattern is fine if the point was clear. Each opens once both its
+  patterns have been rated "Got it". 20 seconds.
 - A round is 10 cards. Missed and slow patterns come back first, with other facts.
-  Missing a situation brings back both its patterns.
+  Missing a situation brings back both its patterns. A round you leave is kept.
 - **Opinion**: answer a work question, yours or one of 20, in 60, 45, then 30 seconds.
-  After each try you pick one thing to fix. The notes are gone for the last one.
-- You grade yourself. A hint shows the pattern without the answer, and the last rating can be undone.
+  After each try you pick one thing to fix. The notes are gone for the last one. Then you compare
+  with a good answer and rate it: "Got it" means the point came first.
+- You grade yourself: Missed, Slow or Got it. A hint shows the pattern without the answer, and then
+  "Got it" is off. The last card rating can be undone.
 - Progress stays in the browser. The menu saves it to a file, and loads one: the two are merged.
 - **AI feedback** is optional, on the Opinion page. With your own DeepSeek key, each try is
   recorded, transcribed and answered with one fix and a clearer sentence. The key is kept in
   this browser and sent only to DeepSeek, along with your recording and its text. Without a
   key the microphone is never used.
 
+Every screen has the same four places: top bar, prompt (what you answer), work area and action
+bar. Only the work area scrolls. Text has five sizes, and thick lines are only used for ratings.
+
 The timer, furigana and sound can each be switched off.
 
-Keys: Space presses the main button; H shows a hint; 1, 2, 3 grade; U undoes the last rating.
+Keys: Space presses the main button; H shows a hint; 1, 2, 3 rate Missed, Slow, Got it; U undoes the last rating.
 
     npm start   # http://127.0.0.1:4847
     npm test

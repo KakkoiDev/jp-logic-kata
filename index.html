@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>jp-logic-kata</title>
 <meta name="description" content="Drill the structures of clear spoken Japanese until they are automatic.">
-<meta name="theme-color" content="#f4f5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121416" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
@@ -15,86 +15,70 @@
 </head>
 <body>
 <header>
-  <nav id="tabs" class="tabs" aria-label="Sections">
-    <button data-go="cards" type="button">Cards</button>
-    <button data-go="opinion" type="button">Opinion</button>
-    <button data-go="tools" type="button">Patterns</button>
-  </nav>
-  <div id="strip" aria-hidden="true"></div>
+  <img id="logo" src="icon.svg" alt="" width="32" height="32">
+  <button id="close" class="icon" type="button" aria-label="Close, back to the start screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <span id="section"></span>
   <span id="progress" aria-live="polite"></span>
-  <button id="undo" type="button" aria-label="Undo last rating" hidden>Undo</button>
-  <button id="menu-open" type="button" aria-haspopup="dialog">Menu</button>
+  <button id="undo" class="icon" type="button" aria-label="Undo the last rating" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="menu-open" class="icon" type="button" aria-label="Settings and help" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/></svg></button>
 </header>
+<section id="prompt" aria-label="What you answer" tabindex="-1"></section>
 <main id="main" tabindex="-1"></main>
-<footer>
-  <div id="deck"></div>
-  <div id="clock"><div class="track" aria-hidden="true"><i></i></div><span class="left" role="timer"></span></div>
-  <div id="actions"></div>
-</footer>
-<dialog id="menu" aria-label="Menu">
-  <div id="menu-note"></div>
-  <nav aria-label="Sections in the menu">
-    <button data-go="cards" type="button">Cards</button>
-    <button data-go="opinion" type="button">Opinion</button>
-    <button data-go="tools" type="button">Patterns</button>
-  </nav>
-  <div class="rows">
-    <button id="furigana" class="switch" type="button"><span>Furigana<small>Readings above kanji</small></span></button>
-    <button id="sound" class="switch" type="button"><span>Sound<small>Hear the answer</small></span></button>
-    <button id="timer" class="switch" type="button"><span>Timer<small>10 seconds, or 20 for a situation</small></span></button>
-    <button id="menu-ai" type="button"><span>AI feedback</span><span id="menu-ai-state" class="go"></span></button>
-    <div class="file"><span>Progress<small id="file-status" role="status">A file to keep or move</small></span>
-      <button id="file-save" type="button" class="link">Save</button><button id="file-load" type="button" class="link">Load</button>
-      <input id="file" type="file" accept=".json,application/json" aria-label="Progress file" hidden></div>
-    <button id="help" type="button">How to practice</button>
+<footer><div id="actions" class="bar"></div></footer>
+
+<dialog id="menu" aria-labelledby="menu-title">
+  <div class="sheet">
+    <h2 id="menu-title">Settings</h2>
+    <div>
+      <button id="furigana" class="setting switch" type="button"><span>Furigana</span></button>
+      <button id="sound" class="setting switch" type="button"><span>Sound</span></button>
+      <button id="timer" class="setting switch" type="button"><span>Timer</span></button>
+      <button id="menu-ai" class="setting" type="button"><span>AI feedback</span><small id="menu-ai-state"></small><i class="next"></i></button>
+      <div class="setting"><span>Progress file</span><button id="file-save" type="button" class="link">Save</button><button id="file-load" type="button" class="link">Load</button>
+        <input id="file" type="file" accept=".json,application/json" aria-label="Progress file" hidden></div>
+      <button id="help" class="setting" type="button"><span>How to practice</span><i class="next"></i></button>
+    </div>
+    <p id="file-status" class="note" role="status"></p>
+    <p id="menu-note" class="note"></p>
   </div>
-  <form method="dialog"><button id="menu-close" class="main"></button></form>
+  <form method="dialog" class="bar"><button class="main">Done<kbd aria-hidden="true">Esc</kbd></button></form>
 </dialog>
-<dialog id="ai" aria-labelledby="ai-title">
-  <h1 id="ai-title"></h1>
-  <p id="ai-lead"></p>
-  <div id="ai-saved"><p><small>Your DeepSeek API key</small>Saved in this browser</p><button id="ai-change" class="link" type="button">Change</button></div>
-  <dl>
-    <div><dt>What DeepSeek gets</dt><dd>Your voice and words. Leave out client and company details.</dd></div>
-    <div><dt>Where your key stays</dt><dd>In this browser. Other pages on this web address could read it, so use a separate key with a small balance.</dd></div>
-  </dl>
+
+<dialog id="change" class="tall" aria-labelledby="change-title">
+  <div class="sheet"><h2 id="change-title">Change the question</h2><div id="questions"></div></div>
+  <form method="dialog" class="bar"><button class="main">Keep this question<kbd aria-hidden="true">Esc</kbd></button></form>
+</dialog>
+
+<dialog id="ai" class="tall" aria-labelledby="ai-title">
   <form id="ai-form">
-    <label class="field"><span>Your DeepSeek API key</span><input id="ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <div id="ai-status" role="status"></div>
-    <a class="link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Get a key from DeepSeek</a>
-    <div class="pair"><button id="ai-close" type="button">Close</button><button id="ai-save" class="main">Check and save</button></div>
+    <div class="sheet">
+      <h2 id="ai-title">AI feedback</h2>
+      <p id="ai-lead"></p>
+      <label id="ai-field" class="field"><span>Your DeepSeek API key</span><input id="ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div id="ai-saved"><p class="note">Your DeepSeek API key</p><p>Saved in this browser</p></div>
+      <div id="ai-status" role="status"></div>
+      <a id="ai-get" class="link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Get a key from DeepSeek</a>
+      <dl class="terms">
+        <dt>What DeepSeek gets</dt><dd>Your voice and words. Leave out client and company details.</dd>
+        <dt>Where your key stays</dt><dd>In this browser. Other pages on this web address could read it, so use a separate key with a small balance.</dd>
+      </dl>
+    </div>
+    <div id="ai-off" class="bar"><button id="ai-close" type="button">Close</button><button id="ai-save" class="main">Check and save</button></div>
+    <div id="ai-on" class="bar"><button id="ai-remove" type="button">Remove</button><button id="ai-done" class="main" type="button">Done</button></div>
   </form>
-  <div id="ai-on" class="pair"><button id="ai-remove" type="button">Remove key</button><button id="ai-done" class="main" type="button">Close</button></div>
 </dialog>
-<dialog id="guide" aria-labelledby="guide-title">
-  <h1 id="guide-title">How to practice</h1>
-  <div>
-    <h2>Cards: one or two sentences</h2>
-    <ol>
-      <li>You get a pattern and some facts.</li>
-      <li>Say one sentence out loud before the line runs out.</li>
-      <li>Compare it with the answer, then rate how fast it came.</li>
-    </ol>
+
+<dialog id="guide" class="tall" aria-labelledby="guide-title">
+  <div class="sheet">
+    <h2 id="guide-title">How to practice</h2>
+    <h3>Cards</h3>
+    <div id="guide-cards"></div>
+    <div class="part"><h3>Situations</h3>
+      <p>A colleague speaks. Answer with two patterns, in 20 seconds. Another pattern is fine if your point was clear.</p></div>
+    <div class="part"><h3>Opinion</h3>
+      <p>Give the same opinion in 60, 45, then 30 seconds. Fix one thing each time. Got it means your point came first.</p></div>
   </div>
-  <ul class="legend">
-    <li><i class="mark instant" aria-hidden="true"></i>Got it</li>
-    <li><i class="mark slow" aria-hidden="true"></i>Slow</li>
-    <li><i class="mark missed" aria-hidden="true"></i>Missed</li>
-  </ul>
-  <div>
-    <h2>Example: Not X but Y</h2>
-    <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>：DB ✗　キャッシュ ✓</p>
-    <p lang="ja"><ruby>原因<rt>げんいん</rt></ruby>はDB<b>ではなく</b>、キャッシュです。</p>
-  </div>
-  <div>
-    <h2>Opinion: a full answer</h2>
-    <p>Say the same opinion in 60, 45, then 30 seconds. Fix one thing each time. AI feedback is optional.</p>
-  </div>
-  <div>
-    <h2>Signs in the facts</h2>
-    <p>✓ yes, ✗ no, ＋ and, ＝ same as<br>→ led to, ← because<br>A &lt; B: B is more</p>
-  </div>
-  <form method="dialog"><button id="guide-close" class="main">Close</button></form>
+  <form method="dialog" class="bar"><button class="main">Done<kbd aria-hidden="true">Esc</kbd></button></form>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>

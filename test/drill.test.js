@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, countKinds, factRows, parseRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
 
 const T0 = new Date(2026, 11, 24, 12).getTime();
 const play = (state, items, grade, now = T0) => items.reduce((s, item, i) => record(s, item, grade, now + i), state);
@@ -187,4 +187,27 @@ test("a file that is not a progress file is refused, and unusable parts are drop
   for (const bad of ["", "{", "null", "[]", '{"tools":{}}', '{"app":"jp-logic-kata"}']) assert.equal(readBackup(bad), null);
   const odd = JSON.stringify({ app: "jp-logic-kata", state: { tools: { nope: { grade: "slow", at: 1 }, reason: { grade: "x", at: 1 }, concede: null }, cards: { "reason:0": { grade: "slow" } }, days: { "2026-1-1": "9" } } });
   assert.deepEqual(readBackup(odd), { tools: {}, cards: {}, days: {}, opinions: {} });
+});
+
+test("a round that was left is kept, unless it is over or its cards are gone", () => {
+  const round = buildRound(emptyState());
+  const kept = { round, index: 3, results: ["instant", "slow", "missed"] };
+  assert.deepEqual(parseRound(JSON.stringify(kept)), kept);
+  for (const bad of [null, "", "{}", JSON.stringify({ ...kept, index: 10, results: Array(10).fill("slow") }), JSON.stringify({ ...kept, index: 2 }), JSON.stringify({ ...kept, results: ["x", "slow", "slow"] }),
+    JSON.stringify({ ...kept, round: [{ type: "tool", tool: "gone", card: "gone:0" }], index: 0, results: [] })]) assert.equal(parseRound(bad), null);
+});
+
+test("the start screen counts every card of a round once", () => {
+  assert.deepEqual(countKinds(emptyState(), buildRound(emptyState())), [["New", 10]]);
+  let state = master(TOOLS.slice(0, 41).map((t) => t.id));
+  state = record(state, { type: "tool", tool: "reason", card: "reason:1" }, "slow", T0 + 99);
+  const kinds = countKinds(state, buildRound(state));
+  assert.deepEqual(kinds.map(([k]) => k), ["Weak", "New", "Review", "Situations"]);
+  assert.equal(kinds.reduce((sum, [, n]) => sum + n, 0), 10);
+});
+
+test("labels end together with the facts, so a card without a topic has no About", () => {
+  const change = TOOLS.find((t) => t.id === "change");
+  assert.deepEqual(factRows(change, change.cards[0].facts), [["Before", "手動"], ["Now", "自動"]]);
+  assert.deepEqual(factRows(change, change.cards[1].facts).map(([l]) => l), ["About", "Before", "Now"]);
 });
