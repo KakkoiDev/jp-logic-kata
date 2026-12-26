@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, SITUATIONS } from "../cards.js";
-import { emptyState, parseState, buildRound, countKinds, dueAt, factRows, levelOf, secondsFor, withRetry, parseRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
+import { emptyState, parseState, buildRound, countKinds, daysLeft, dueAt, factRows, levelOf, secondsFor, withRetry, parseRound, record, showFrame, openSituations, dayCount, needsLesson, lessonFor, markStructure, mergeStates, readBackup, toBackup, usedTools, weakTools, withFurigana } from "../drill.js";
 
 const DAY = 86400000;
 const T0 = new Date(2026, 11, 24, 12).getTime();
@@ -280,4 +280,18 @@ test("the clock leaves time to say the answer, and less time to think when you k
   }
   const known = { ...emptyState(), tools: { reason: { grade: "instant", at: T0, level: 2, due: T0 } } };
   assert.equal(secondsFor(emptyState(), reason) - secondsFor(known, reason), 2);
+});
+
+test("what you say in the evening, or after midnight, can come back the next morning", () => {
+  const at = (day, hour) => new Date(2026, 11, day, hour).getTime();
+  const others = Object.fromEntries(TOOLS.filter((t) => t.id !== "reason").map((t) => [t.id, { grade: "instant", at: at(24, 23), level: 3, due: at(30, 12) }]));
+  const comes = (said, now) => {
+    const state = record({ ...emptyState(), tools: others }, reason, "instant", said);
+    assert.equal(daysLeft(state.tools.reason, said), 1);
+    return daysLeft(state.tools.reason, now) === 0 && levelOf(record(state, reason, "instant", now).tools.reason) === 2 && buildRound(state, now)[0].tool === "reason";
+  };
+  assert.ok(comes(at(24, 23), at(25, 7)));
+  assert.ok(comes(at(25, 1), at(25, 8)));
+  assert.ok(!comes(at(24, 8), at(24, 23)));
+  assert.ok(!comes(at(24, 23), at(25, 1)));
 });

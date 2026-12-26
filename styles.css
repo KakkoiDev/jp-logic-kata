@@ -2,15 +2,15 @@
    work area scrolls. Five text sizes, two weights, and lines only for ratings. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #121416);
-  --prompt: light-dark(#e6edf6, #1e2b3f);
-  --ink: light-dark(#17191c, #eceeef);
-  --soft: light-dark(#555c64, #aab1b8);
-  --line: light-dark(#d3d8dd, #3a4047);
-  --action: light-dark(#1f3f6e, #cfdef3);
-  --on-action: light-dark(#ffffff, #101a2a);
-  --mark: light-dark(#bc002d, #ff8095);
-  --focus: light-dark(#2563c9, #8ab4ff);
+  --bg: #ffffff;
+  --prompt: #e6edf6;
+  --ink: #17191c;
+  --soft: #555c64;
+  --line: #d3d8dd;
+  --action: #1f3f6e;
+  --on-action: #ffffff;
+  --mark: #bc002d;
+  --focus: #2563c9;
   --t-big: 24px; /* prompt, answer */
   --t-mid: 20px; /* notes, facts you were given, rows */
   --t-text: 17px;
@@ -20,6 +20,19 @@
   --side: 20px;
   --label: 84px;
   --end: max(28px, env(safe-area-inset-bottom));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121416;
+    --prompt: #1e2b3f;
+    --ink: #eceeef;
+    --soft: #aab1b8;
+    --line: #3a4047;
+    --action: #cfdef3;
+    --on-action: #101a2a;
+    --mark: #ff8095;
+    --focus: #8ab4ff;
+  }
 }
 .furigana { --lh-ja: 1.9; --prompt-h: 224px; }
 
@@ -118,7 +131,7 @@ rt { display: none; font-size: max(10px, .5em); font-weight: 400; line-height: 1
 .row .name { font-size: var(--t-mid); font-weight: 600; }
 .row small { display: block; font-size: var(--t-small); line-height: 1.4; color: var(--soft); }
 .end { display: flex; align-items: center; gap: 12px; }
-.row .grade { display: none; }
+.row .grade { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* for screen readers */
 .row .next, .setting .next { color: var(--soft); }
 .places .row { min-height: 80px; }
 .row[aria-pressed="true"] { font-weight: 600; }
@@ -190,6 +203,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 /* Side by side: desktop, and a phone on its side */
 @media (min-width: 60rem), (max-height: 500px) and (min-width: 560px) {
   body { grid-template: "top top" 56px "prompt work" minmax(0, 1fr) "prompt bar" auto / minmax(0, 3fr) minmax(0, 5fr); }
+  .typing { grid-template-rows: 0 minmax(0, 1fr) auto; }
   #prompt { max-height: none; }
   dialog, dialog.tall { inset: 56px 0 0 37.5%; width: auto; height: auto; max-height: none; border-radius: 16px 0 0 0; }
 }
@@ -208,7 +222,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
   .bar { grid-template-columns: repeat(3, 153px); justify-content: end; }
   .sheet { padding-top: 32px; }
   .sheet h2 { font-size: 24px; }
-  .row .grade { display: block; font-size: var(--t-small); font-weight: 400; color: var(--soft); }
+  .row .grade { position: static; width: auto; height: auto; clip-path: none; font-size: var(--t-small); font-weight: 400; color: var(--soft); }
   kbd { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }

@@ -68,7 +68,7 @@ export const opinionTexts = () => [
 const BACK_AFTER = { missed: 1, slow: 4 };
 export const nextTopics = (state, now) => {
   const last = (t) => state.opinions?.[t.id];
-  const due = (t) => last(t)?.at + BACK_AFTER[last(t)?.grade] * 86400000 <= now;
+  const due = (t) => last(t)?.at + BACK_AFTER[last(t)?.grade] * 86400000 - 43200000 <= now;
   return [...TOPICS].sort((a, b) => due(b) - due(a) || (last(a)?.at ?? 0) - (last(b)?.at ?? 0));
 };
 

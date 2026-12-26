@@ -3,7 +3,7 @@ import { GROUPS, TOOLS } from "./cards.js";
 import { MAX_SECONDS, checkKey, feedback, isVoice, openMicrophone, transcribe } from "./ai.js";
 import { FIXES, PASSES, PLAN, nextTopics, recordOpinion } from "./opinions.js";
 import {
-  buildRound, countKinds, dayCount, describe, dueAt, factRows, lessonFor, markStructure, mergeStates, needsLesson, parseRound, parseState, readBackup, record, secondsFor, showFrame, toBackup, usedTools, weakTools, withFurigana, withRetry,
+  buildRound, countKinds, dayCount, daysLeft, describe, factRows, lessonFor, markStructure, mergeStates, needsLesson, parseRound, parseState, readBackup, record, secondsFor, showFrame, toBackup, usedTools, weakTools, withFurigana, withRetry,
 } from "./drill.js";
 
 const STORE = "jp-logic-kata/v1";
@@ -175,6 +175,7 @@ function show(name, { section, progress = "", prompt, work = [], actions }) {
   $("main").replaceChildren(...work);
   $("actions").replaceChildren(...actions);
   $("main").scrollTop = $("prompt").scrollTop = 0;
+  $("main").tabIndex = name === "tool" ? 0 : -1; // nothing in this list takes the focus, and it scrolls
   // The old controls are gone: keyboard and screen reader go on from the new text.
   (LISTS.includes(name) ? $("main") : $("prompt")).focus({ preventScroll: true });
 }
@@ -344,7 +345,7 @@ function finish(at = 0) {
   $("main").scrollTop = at;
 }
 // The rating in words for a screen reader, and on a wide screen for everyone.
-const named = (grade) => span("end", el("small", { className: "grade", ariaLabel: GRADES[grade]?.[0] ?? "New" }, GRADES[grade]?.[0] ?? "New"), next());
+const named = (grade) => span("end", el("small", { className: "grade" }, GRADES[grade]?.[0] ?? "New"), next());
 
 function showResult(i, at) {
   const item = round[i];
@@ -381,7 +382,7 @@ function showTools() {
 const nextReview = (t) => {
   const r = state.tools[t.id];
   if (r?.grade !== "instant") return [];
-  const days = Math.round((dueAt(r) - Date.now()) / 86400000);
+  const days = daysLeft(r, Date.now());
   return [p("note", days < 1 ? "Next review: today" : days === 1 ? "Next review: tomorrow" : `Next review: in ${days} days`)];
 };
 
@@ -513,7 +514,7 @@ async function listen(seconds, last) {
 function finishTry() {
   if (step !== "speak") return;
   talk.picked = null;
-  if (!mic) { judge(); return; }
+  if (!mic) { talk.heard = null; judge(); return; } // the advice was for an earlier try
   const recording = mic.finish();
   mic = null;
   study(talk.heard = { recording });
@@ -554,7 +555,7 @@ async function study(heard) {
 }
 
 // After a try with AI: waiting, a problem, or one fix.
-function review() {
+function review(aloud = true) {
   talk.view = review;
   const { text, result, error } = talk.heard;
   const last = talk.pass === PASSES.length - 1;
@@ -565,7 +566,7 @@ function review() {
   const heardText = (words) => lines("mid", words, []);
   const [work, actions, ...tag] = result ? fixed() : error ? failed() : waiting();
   show("review", talkScreen({ prompt: question(...tag), work, actions }));
-  if (result?.better) say(result.better);
+  if (aloud && result?.better) say(result.better);
 
   function waiting() {
     return [
@@ -589,7 +590,7 @@ function review() {
     };
     const kept = error.kind === "nothing" ? "" : " Your try is kept.";
     return [
-      [el("div", { className: "group", role: "alert" }, el("h2", {}, error.message ?? "Something went wrong"), p("", `${error.hint ?? "Send this try again, or go on without AI."}${kept}`)),
+      [el("div", { className: "group", role: "alert" }, el("h2", {}, error.hint ? error.message : "Something went wrong"), p("", `${error.hint ?? "Send this try again, or go on without AI."}${kept}`)),
         ...(error.kind === "balance" ? [el("a", { className: "link", href: "https://platform.deepseek.com/top_up", target: "_blank", rel: "noreferrer" }, "Open DeepSeek billing")] : [])],
       (choices[error.kind] ?? (() => [own(), send("Send again")()]))(),
     ];
@@ -662,11 +663,12 @@ function openMenu() {
 }
 let loaded = false; // a progress file was read while the menu was open
 menu.onclose = () => {
-  if (loaded && roundOpen() && !index) { round = null; saveRound(); }
+  if (loaded && roundOpen() && !index && step !== "reveal") { round = null; saveRound(); }
   if (loaded && ["start", "ask", "teach"].includes(step) && !roundOpen()) start();
-  else if (loaded && step === "tools") showTools();
+  else if (loaded && ["tools", "tool"].includes(step)) showTools();
   else if (step === "start") start();
-  else if (step === "plan") plan();
+  else if (["plan", "pick"].includes(step)) talk.view(); // the timer or the AI may be on or off now
+  else if (step === "review" && talk.heard.result) review(false);
   else restart();
   loaded = false;
 };
@@ -678,6 +680,7 @@ for (const node of document.querySelectorAll("i.next:empty")) node.append(svg("0
 $("help").onclick = () => { guide.showModal(); document.querySelector("#guide .sheet").scrollTop = 0; };
 
 let fresh = false; // a key was just saved
+let checking = null; // the key check in progress
 function drawAi(on) {
   $("ai-lead").textContent = on ? "AI feedback is on. You can always pick your own fix." : "DeepSeek listens to each try and gives you one thing to fix.";
   $("ai-saved").hidden = $("ai-on").hidden = !on;
@@ -699,15 +702,17 @@ $("ai-form").onsubmit = async (event) => {
   const status = (title, more = "") => $("ai-status").replaceChildren(p("", title), p("note", more));
   status("Checking the key…");
   $("ai-save").disabled = true;
+  const own = checking = {};
   try {
     await checkKey(typed);
-    if (!ai.open) return; // closed while checking: nothing is saved
+    if (checking !== own) return; // closed while checking: nothing is saved
     key = typed;
     save(`${STORE}/deepseek-key`, key);
     fresh = true;
     drawAi(true);
     $("ai-done").focus();
   } catch (error) {
+    if (checking !== own) return;
     if (error.kind === "key") status("DeepSeek refused this key. It is not saved.", "Copy the whole key and paste it again.");
     else status(`${error.message}. The key is not saved.`, "Try again in a moment.");
     $("ai-save").disabled = false;
@@ -718,6 +723,7 @@ $("ai-close").onclick = () => ai.close();
 $("ai-done").onclick = () => { ai.close(); if (menu.open) menu.close(); };
 // A new key sends the try that the old one could not.
 ai.onclose = () => {
+  checking = null;
   $("ai-key").value = "";
   $("menu-ai-state").textContent = key ? "On" : "Off";
   const resend = fresh && step === "review" && talk.heard.error?.kind === "key";
@@ -726,15 +732,15 @@ ai.onclose = () => {
 };
 
 // With the keyboard up there is little room, and the page must stay above it.
-function fitKeyboard() {
+function fitKeyboard(event) {
   const view = window.visualViewport;
   const typing = Boolean(document.activeElement?.matches("#main input, #own-question")) && (view?.height ?? innerHeight) < 500;
   document.body.classList.toggle("typing", typing);
   document.body.style.setProperty("--screen", typing ? `${view?.height ?? innerHeight}px` : "100dvh");
   document.body.style.setProperty("--shift", typing ? `${view?.offsetTop ?? 0}px` : "0px");
-  if (typing) document.activeElement.scrollIntoView({ block: "nearest" });
+  if (typing && event?.type !== "scroll") document.activeElement.scrollIntoView({ block: "nearest" });
 }
-window.visualViewport?.addEventListener("resize", fitKeyboard);
+for (const change of ["resize", "scroll"]) window.visualViewport?.addEventListener(change, fitKeyboard);
 document.body.addEventListener("focusin", fitKeyboard);
 document.body.addEventListener("focusout", fitKeyboard);
 
@@ -770,6 +776,7 @@ $("file").onchange = async () => {
   state = mergeStates(state, saved);
   saveState();
   undoTo = null;
+  $("undo").hidden = true;
   loaded = true;
   $("file-status").textContent = `Added. ${Object.keys(state.tools).length} of ${TOOLS.length} patterns practiced.`;
 };
@@ -792,7 +799,15 @@ document.addEventListener("visibilitychange", () => {
   else restart();
 });
 // Another tab saved: go on from its progress, so that this one does not write over it.
-addEventListener("storage", (event) => { if (event.key === STORE) { state = parseState(event.newValue); undoTo = null; $("undo").hidden = true; } });
+addEventListener("storage", (event) => {
+  if (event.key === STORE) { state = parseState(event.newValue); undoTo = null; $("undo").hidden = true; }
+  if (event.key === `${STORE}/round` && step === "start") {
+    ({ round, index, results } = parseRound(event.newValue) ?? { round: null, index: 0, results: [] });
+    answered = null;
+    hinted = false;
+  }
+  if (step === "start" && !sheetOpen()) start();
+});
 
 showSwitches();
 start();

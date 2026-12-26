@@ -9,7 +9,8 @@ const MAX_SITUATIONS = 3;
 const DAY = 86400000;
 // Days until a pattern comes back, longer each time you still know it.
 const WAIT = [0, 1, 3, 7, 16, 35, 90];
-const EARLY = DAY / 4; // tomorrow morning counts as a day after tonight
+// A day starts at 4 in the morning, so what you say tonight can come back tomorrow morning.
+const dayStart = (time) => new Date(time - DAY / 6).setHours(4, 0, 0, 0);
 
 const byId = new Map(TOOLS.map((t) => [t.id, t]));
 const RANK = { missed: 0, slow: 1, undefined: 2, instant: 3 };
@@ -78,9 +79,10 @@ export const dayCount = (state, now) => state.days[dayKey(now)] ?? 0;
 export const showFrame = (state, toolId) => !state.tools[toolId]?.said;
 
 // How many times a pattern was still known when it came back. Older saves have no level.
-export const levelOf = (r) => (r?.grade !== "instant" ? 0 : r.level >= 1 ? Math.min(r.level, WAIT.length - 1) : 1);
+export const levelOf = (r) => (r?.grade !== "instant" ? 0 : r.level >= 1 ? Math.min(Math.floor(r.level), WAIT.length - 1) : 1);
 export const dueAt = (r) => (r.grade !== "instant" ? r.at : Number.isFinite(r.due) ? r.due : r.at + WAIT[1] * DAY);
-const isDue = (r, now) => dueAt(r) - EARLY <= now;
+const isDue = (r, now) => dayStart(dueAt(r)) <= now;
+export const daysLeft = (r, now) => Math.max(0, Math.round((dayStart(dueAt(r)) - dayStart(now)) / DAY));
 
 export function record(state, item, given, now) {
   // A second try right after the answer does not show that you know it.

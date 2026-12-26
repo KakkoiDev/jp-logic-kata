@@ -100,6 +100,15 @@ export async function openMicrophone() {
   const context = new AudioContext(); // before the wait, while the tap still counts
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((error) => { context.close(); throw error; });
   const release = () => { stream.getTracks().forEach((track) => track.stop()); context.close(); };
+  try {
+    return listenTo(stream, context, release);
+  } catch (error) {
+    release(); // no recording is possible: do not leave the microphone on
+    throw error;
+  }
+}
+
+function listenTo(stream, context, release) {
   const meter = context.createAnalyser();
   context.createMediaStreamSource(stream).connect(meter);
   context.resume().catch(() => {});
