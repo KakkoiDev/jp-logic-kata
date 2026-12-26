@@ -44,4 +44,7 @@ After changing `cards.js`, rebuild the furigana and line breaks, and check the p
 
     uv run tools/build-furigana.py
 
-`cards.js` and `opinions.js` are the content, `drill.js` the scheduling, `ai.js` the calls to DeepSeek, `app.js` the screen.
+`cards.js` and `opinions.js` are the content, `drill.js` the scheduling, `ai.js` the calls to DeepSeek, `app.js` the screen,
+`boot.js` the message when the app cannot load.
+
+Every push runs the tests on GitHub. The site is served from `master`: for a release, raise `CACHE` in `sw.js`.

@@ -29,7 +29,7 @@ export function parseState(text) {
   try {
     const s = JSON.parse(text);
     const ok = s && ["tools", "cards", "days"].every((k) => s[k] && typeof s[k] === "object");
-    return ok ? s : emptyState();
+    return ok ? clean(s) : emptyState();
   } catch {
     return emptyState();
   }
@@ -39,7 +39,16 @@ export function parseState(text) {
 export const toBackup = (state, now) => JSON.stringify({ app: "jp-logic-kata", saved: new Date(now).toISOString(), state }, null, 1);
 
 const only = (records, ok) => Object.fromEntries(Object.entries(records ?? {}).filter(([id, r]) => ok(r, id)));
-const rated = (r) => ["missed", "slow", "instant"].includes(r?.grade) && Number.isFinite(r.at);
+const numberOrNone = (n) => n === undefined || Number.isFinite(n);
+const rated = (r) => ["missed", "slow", "instant"].includes(r?.grade) && Number.isFinite(r.at) && numberOrNone(r.level) && numberOrNone(r.due);
+// Progress without damaged records: one bad record must not stop the app or cost the others.
+const clean = ({ tools, cards, days, opinions, ...rest }) => ({
+  ...rest,
+  tools: only(tools, (r, id) => byId.has(id) && rated(r)),
+  cards: only(cards, rated),
+  days: only(days, (n) => Number.isInteger(n) && n > 0),
+  ...(opinions && { opinions: only(opinions, (r) => Number.isFinite(r?.at)) }),
+});
 
 // The progress in such a file, without anything unusable, or null if it is not one.
 export function readBackup(text) {
@@ -47,12 +56,7 @@ export function readBackup(text) {
   try { data = JSON.parse(text); } catch { return null; }
   if (data?.app !== "jp-logic-kata" || !data.state || typeof data.state !== "object") return null;
   const { tools, cards, days, opinions } = data.state;
-  return {
-    tools: only(tools, (r, id) => byId.has(id) && rated(r)),
-    cards: only(cards, rated),
-    days: only(days, (n) => Number.isInteger(n) && n > 0),
-    opinions: only(opinions, (r) => Number.isFinite(r?.at)),
-  };
+  return clean({ tools, cards, days, opinions: opinions ?? {} });
 }
 
 // The later rating wins, and nothing reached on either side is lost.

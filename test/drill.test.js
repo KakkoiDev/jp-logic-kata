@@ -295,3 +295,10 @@ test("what you say in the evening, or after midnight, can come back the next mor
   assert.ok(!comes(at(24, 8), at(24, 23)));
   assert.ok(!comes(at(24, 23), at(25, 1)));
 });
+
+test("a damaged record is dropped and the rest of the progress stays", () => {
+  const good = { grade: "slow", at: 5, level: 1, due: 9 };
+  const state = parseState(JSON.stringify({ tools: { reason: null, concede: good, depends: { ...good, due: "x" }, nope: good }, cards: { "reason:0": null, "reason:1": good }, days: { "2026-1-1": "x", "2026-1-2": 3 } }));
+  assert.deepEqual(state, { tools: { concede: good }, cards: { "reason:1": good }, days: { "2026-1-2": 3 } });
+  assert.ok(buildRound(state, 1e12).length > 0);
+});

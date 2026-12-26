@@ -12,7 +12,8 @@ const RATINGS = Object.keys(GRADES); // in the order of the buttons and of the k
 const $ = (id) => document.getElementById(id);
 
 const load = (name) => { try { return localStorage.getItem(name); } catch { return null; } };
-const save = (name, value) => { try { localStorage.setItem(name, value); } catch { /* storage is off: this visit only */ } };
+let unsaved = false; // storage is off or full: the progress is for this visit only
+const save = (name, value) => { try { localStorage.setItem(name, value); return true; } catch { return false; } };
 const forget = (name) => { try { localStorage.removeItem(name); } catch { /* storage is off */ } };
 
 let state = parseState(load(STORE));
@@ -25,13 +26,19 @@ let attempt = null; // the wait for a microphone
 let { round, index, results } = parseRound(load(`${STORE}/round`)) ?? { round: null, index: 0, results: [] };
 let step, timer, meter;
 let answered = null; // the card on screen has been revealed: { late, hinted }
+let goingBack = false; // the start screen is taking its own step back in the history
 let hinted = false; // the pattern of this card was shown on request
 let undoTo = null; // before the last rating: { state, answered, round }
 let talk = null; // the opinion being practised
 let listAt = 0; // where the Patterns list was left
 const taught = new Set();
 
-const saveState = () => save(STORE, JSON.stringify(state));
+let asked = false;
+function saveState() {
+  unsaved = !save(STORE, JSON.stringify(state));
+  if (!asked) navigator.storage?.persist?.().catch(() => {}); // so that the browser does not clear it to save space
+  asked = true;
+}
 const roundOpen = () => Boolean(round) && index < round.length;
 const saveRound = () => (roundOpen() ? save(`${STORE}/round`, JSON.stringify({ round, index, results })) : forget(`${STORE}/round`));
 
@@ -178,7 +185,21 @@ function show(name, { section, progress = "", prompt, work = [], actions }) {
   $("main").tabIndex = name === "tool" ? 0 : -1; // nothing in this list takes the focus, and it scrolls
   // The old controls are gone: keyboard and screen reader go on from the new text.
   (LISTS.includes(name) ? $("main") : $("prompt")).focus({ preventScroll: true });
+  fitKeyboard();
+  // Back on the phone goes to the start screen, like the close button, and does not leave the app.
+  if (home && history.state?.inside && !goingBack) {
+    goingBack = true; // it takes a moment, and a second one would leave the app
+    history.back();
+  } else if (!home && !history.state?.inside) history.pushState({ inside: true }, "");
 }
+addEventListener("popstate", () => {
+  const own = goingBack;
+  goingBack = false;
+  if (step === "start") return;
+  if (own) { history.pushState({ inside: true }, ""); return; } // already on the next screen
+  for (const sheet of document.querySelectorAll("dialog[open]")) sheet.close();
+  start();
+});
 
 // --- Start
 const rated = () => Object.keys({ ...state.cards, ...state.opinions }).length > 0;
@@ -200,7 +221,8 @@ function start() {
     prompt: promptOf(roundOpen() ? `Your round, ${items.length} ${plural(items.length)} left` : `Next round, ${items.length} cards`, counts(countKinds(state, items), plural)),
     work: [el("nav", { className: "list places", ariaLabel: "Other sections" },
       place("Opinion", talk && talk.view !== done ? `Continue, ${talk.pass + 1} of ${PASSES.length}` : "One question, answered three times", () => (talk && talk.view !== done ? talk.view() : newTalk())),
-      place("Patterns", `${gotIt} of ${TOOLS.length} rated Got it`, () => { listAt = 0; showTools(); }))],
+      place("Patterns", `${gotIt} of ${TOOLS.length} rated Got it`, () => { listAt = 0; showTools(); })),
+      ...(unsaved ? [p("note", "This browser does not keep your progress. Save it to a file in Settings before you leave.")] : [])],
     actions: [roundButton()],
   });
 }
@@ -264,8 +286,10 @@ function hint() {
   if (step !== "ask" || node.disabled) return;
   hinted = true;
   node.disabled = true;
-  $("main").append(hintFor(round[index], describe(round[index])));
+  const shown = hintFor(round[index], describe(round[index]));
+  $("main").append(shown);
   $("prompt").focus({ preventScroll: true });
+  shown.scrollIntoView({ block: "nearest" }); // on a small phone it can be below the facts
 }
 
 function reveal(late) {
@@ -741,8 +765,11 @@ function fitKeyboard(event) {
   if (typing && event?.type !== "scroll") document.activeElement.scrollIntoView({ block: "nearest" });
 }
 for (const change of ["resize", "scroll"]) window.visualViewport?.addEventListener(change, fitKeyboard);
-document.body.addEventListener("focusin", fitKeyboard);
-document.body.addEventListener("focusout", fitKeyboard);
+// Not at once when the field loses the focus: the buttons would move away under the finger that taps them.
+for (const change of ["focusin", "focusout"]) document.body.addEventListener(change, (event) => {
+  if (change === "focusin" && event.target.matches("#main input, #own-question")) fitKeyboard(event);
+  else setTimeout(fitKeyboard, 250);
+});
 
 // --- Settings
 const showSwitches = () => {
@@ -782,6 +809,7 @@ $("file").onchange = async () => {
 };
 
 addEventListener("keydown", (event) => {
+  if (event.repeat && event.code === "Space" && !event.target.closest?.("input, textarea, button, a")) event.preventDefault(); // held down: no scrolling
   if (sheetOpen() || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.target.matches?.("input, textarea")) return;
   const digit = /^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1];
   if (digit) grade(RATINGS[digit - 1]);
